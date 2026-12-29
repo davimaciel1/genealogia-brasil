@@ -57,7 +57,7 @@ Serve para achar opúsculos, necrológios e pequenas biografias impressas em tip
 
 **O que testamos:** em 28/12/2026 procuramos um opúsculo biográfico de 1901/1902 impresso no interior do Ceará que dava zero pelo nome do autor em buscadores, no Internet Archive, na biblioteca estadual e no catálogo da [Academia Cearense de Letras](http://biblioteca.bib.br/Biblivre4/acl/); buscando pelo nome do biografado na grafia da época, localizamos o exemplar físico disponível como terceira obra encadernada num volume de 1897, onde o sobrenome do autor fora digitado com uma letra trocada no campo de assunto.
 
-**Quando engana:** nem toda biblioteca desdobrou no campo de assunto todos os títulos encadernados numa miscelânea antiga; quando essa catalogação analítica não foi feita, vale procurar também pelos colecionadores ou sócios da mesma época que costumavam encadernar os folhetos recebidos pela instituição.
+**Quando engana:** nem toda biblioteca desdobrou no campo de assunto todos os títulos encadernados numa miscelânea antiga; quando essa catalogação analítica não foi feita, vale procurar também pelos colecionadores ou sócios da mesma época que costumavam encadernar os folhetos recebidos pela instituição. Dica de [davimaciel1](https://github.com/davimaciel1), no [PR 199](https://github.com/jotage0410/genealogia-brasil/pull/199).
 
 ## Anote mesmo quando não serviu
 Endereço, o que é, o que cobre, como busca, controle feito, resultado, dia. Fonte ruim anotada poupa a tarde do próximo.
