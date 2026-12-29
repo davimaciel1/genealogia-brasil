@@ -356,6 +356,17 @@ O mesmo livro pode ter sido filmado duas vezes, com números diferentes. A folha
 
 **Quando engana:** a outra cópia também pode ter pulado a folha. Funcionou em dois livros de casamento do Agreste de Pernambuco, em 26 e 27/12/2026; num deles, o fim do livro, fechado numa cópia, abria na outra. Dica de [Lucasilva999](https://github.com/Lucasilva999), no [PR 84](https://github.com/jotage0410/genealogia-brasil/pull/84).
 
+### Livro com período longo que só tem as duas pontas
+Um item de microfilme pode trazer no título um intervalo de vinte anos (por exemplo, `"1814 a 1835"`) com poucas dezenas de imagens porque encadernou juntos dois cadernos curtos das datas extremas, sem nenhuma folha dos anos do meio — enquanto os cadernos intermediários estão em outros itens do mesmo rolo.
+
+1. Quando o intervalo de anos parecer grande demais para o total de imagens do item (como vinte anos de batismos de uma matriz em menos de cem imagens), abra uma folha do começo, duas do meio e uma do fim antes de confiar na cobertura.
+2. Repare se, no meio do volume, a data salta de um caderno recente direto para outro muito mais antigo (por exemplo, de `1838` na página esquerda para `1815` na página direita).
+3. Se houver salto, liste todos os itens do mesmo microfilme em `familysearch.org/pt/records/images/search-results?page=1&imageGroupNumbers=000000000` (trocando pelos nove algarismos do filme): os cadernos dos anos do meio costumam aparecer logo acima ou abaixo, como itens separados do mesmo rolo.
+
+**Exemplo inventado:** na Vila do Ipê, um item do filme mostra *"Batismos jun. de 1814 — jan. de 1835"* com 92 imagens, parecendo cobrir o nascimento de Bento Jatobá em `1824`. Ao abrir o meio do livro, a Imagem 62 salta direto de maio de `1838` para fevereiro de `1815` (zero folhas entre `1816` e `1834`); listando o filme inteiro por `imageGroupNumbers=`, aparece outro item do mesmo rolo (*"mar. de 1820 — ago. de 1824"*, 93 imagens), que é onde realmente está o caderno de `1820` a `1824`.
+
+**Quando engana:** em capelas rurais pequenas ou freguesias recém-criadas, oitenta ou noventa imagens podem cobrir vinte anos seguidos sem salto; quem decide é sempre conferir as datas nas folhas do meio do livro. Testado em 29/12/2026 num item paroquial do século 19 catalogado como `"1814 a 1835"` (92 imagens), onde todas as folhas abertas eram apenas de `1835–1838` e `1814–1815`, enquanto os cadernos de `1816–1821` e `1820–1824` estavam nos itens vizinhos do mesmo filme.
+
 ## Erro 429 não é "não achei"
 Depois de muitas buscas automáticas no mesmo dia, o serviço pode responder **429**, com aviso de que o uso passou da licença do site. A busca não aconteceu: não anote como zero. Sessão vencida é outra coisa (401).
 
