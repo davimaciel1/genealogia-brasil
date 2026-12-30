@@ -636,6 +636,18 @@ Serve quando o livro antigo de "Casamentos paroquiais" é fino, cobre muitas dé
 
 **Quando engana:** depois das fianças pode haver um pedaço do livro de casamentos de verdade, encadernado junto. Folheie até o fim. Testado em 29/12/2026, num volume de 100 imagens, de 1780 a 1843: tudo o que havia de antes de 1844, 31 páginas, era de fianças, com assinaturas de 1810 e 1822. Dica de [davimaciel1](https://github.com/davimaciel1), no [PR 511](https://github.com/jotage0410/genealogia-brasil/pull/511).
 
+### Ano final com o século trocado no catálogo
+Serve quando um livro começado no século 19 anuncia no título um ano final na década de 1950 (como `"Casamentos fev. de 1844 — nov. de 1952, 179 imagens"`), dando a impressão de cobrir mais de cem anos num volume só. Muitas vezes é só um algarismo trocado na catalogação (`1952` no lugar de `1852`), e os livros da segunda metade do século 19 estão guardados em outro microfilme da mesma paróquia.
+
+1. Desconfie quando um livro oitocentista de matriz tem menos de 250 imagens e promete chegar aos anos 1950.
+2. Abra a última folha escrita do volume e leia por extenso o ano do último assento ou do termo de encerramento.
+3. Se o livro parar em `1852` ou `1855`, volte à busca de **Imagens** da cidade e tire qualquer filtro de ano.
+4. Abra os outros microfilmes da mesma paróquia para localizar os volumes seguintes (`Livro 2`, `Livro 3`) que continuam de `1852` em diante.
+
+**Exemplo inventado:** na Matriz de Serra Azul, o Livro 1 de Casamentos aparece como `"fev. de 1844 — nov. de 1952 (179 imagens)"`. Quem procura o casamento de Bento Jatobá e Rita Curió em `1858` acha que ele deveria estar ali e desiste quando vê a imagem 177 parar em novembro de `1852`. Voltando à lista completa da cidade sem filtro de ano, o Livro 3 (`"nov. de 1852 — jan. de 1864"`, 256 imagens) aparece em outro microfilme separado.
+
+**Quando engana:** em capelas rurais muito pequenas ou livros mistos que receberam anotações tardias, um volume único pode mesmo chegar ao século 20; quem decide é sempre ler a data escrita na última folha. E o volume intermediário (`Livro 2`) pode ter se perdido na paróquia, fazendo a numeração pular do `Livro 1` para o `Livro 3`. Testado em 29/12/2026 numa matriz cearense com dois livros catalogados com o século trocado (`"1844–1952"`, que encerra em `04/11/1852`, e `"1848–1955"`, que encerra em `dez/1855`), localizando em outro microfilme da mesma paróquia os livros seguintes de `1852–1864` e `1895–1914`.
+
 ## Erro 429 não é "não achei"
 Depois de muitas buscas automáticas no mesmo dia, o serviço pode responder **429**, com aviso de que o uso passou da licença do site. A busca não aconteceu: não anote como zero. Sessão vencida é outra coisa (401).
 

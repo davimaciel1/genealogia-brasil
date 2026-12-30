@@ -7,7 +7,7 @@ const nomeIrm = x => estado.esconder && x.vivo ? ESCONDIDO : aspas(x.nome);
 const anosIrm = x => (!omite(x) && x.anos) || (x.vivo ? (x.sexo === 'F' ? 'viva' : 'vivo') : '');
 const irmaosDe = pos => (PES.get(pos)?.irmaos || []).map((x, i) => ({ ...x, i, pos })).filter(x => x.nivel !== 'pista' || estado.pistas);
 /* Irmão só aparece com os pais à mostra: a linha sai do casal */
-const irmAberto = pos => estado.irmaos !== estado.irmX.has(pos) && !estado.fechados.has(pos);
+const irmAberto = pos => estado.irmaos !== estado.irmX.has(pos) && !estado.fechados.has(pos) && !podaImplexo(pos);
 /* Pares: outras pessoas com quem o antepassado teve filhos. A chave é "12:p0". O irmão com `par` igual ao nome desce dessa pessoa. */
 const paresDe = pos => OCULTOS.has(pos) ? [] : (PES.get(pos)?.pares || []).map((x, i) => ({ ...x, i: 'p' + i, pos, epar: true })).filter(x => x.nivel !== 'pista' || estado.pistas);
 /* Cônjuge e filhos da pessoa 1: ela à direita dos cônjuges, os filhos na linha de baixo */
@@ -181,6 +181,7 @@ function linhasFamilia(pos, fam) {
 }
 /* Cartões que vão junto com a pessoa: os irmãos, os pares dela e o botão */
 function desenhaIrm(pos, z) {
+  if (podaImplexo(pos)) return null;
   const n = irmaosDe(pos).length, pr = lugaresPar(pos, z.w), desc = pos === 1 && descendentes().length; if (!n && !pr && !desc) return null;
   const g = S('g', { class: `irmaos t${ramo(pos)}`, 'data-irmaos': pos }); if (desc) desenhaDesc(g, z);
   const L = lugaresIrm(pos, z.w), d = ladoDe(pos);
@@ -209,6 +210,7 @@ function desenhaIrm(pos, z) {
 function mostraIrm(pos) { // devolve se precisou mudar alguma coisa
   if (irmAberto(pos)) return false;
   estado.fechados.delete(pos);
+  if (podaImplexo(pos) && temPaisProprios(pos)) estado.implexoAbertos.add(pos);
   if (!irmAberto(pos) && !estado.irmX.delete(pos)) estado.irmX.add(pos);
   return true;
 }

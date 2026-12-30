@@ -2,7 +2,7 @@
    Nada sai do computador. Cada SVG vira uma figura com as cores e as letras já resolvidas, o mapa é pintado de novo em tamanho maior
    e o texto comum é escrito palavra por palavra no lugar em que está. */
 const imagem = (() => {
-  const FORA_DA_FOTO = '.lq-fora,.mMarg,.mPlay,.mTrilho,.mTempo output,.dt-anoG button,.dt-mais,.dt-tudo,.dt-trilho,summary,input,select,[hidden]';
+  const FORA_DA_FOTO = '.lq-fora,.arv-volta,.mMarg,.mPlay,.mTrilho,.mTempo output,.dt-anoG button,.dt-mais,.dt-tudo,.dt-trilho,summary,input,select,[hidden]';
   const DICA = '.mn.dc,.rV'; // "Clique em um nome" e "Chegar perto" só servem na tela
   const PROPS = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'visibility', 'paint-order',
     'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant-numeric', 'letter-spacing', 'word-spacing', 'text-anchor', 'dominant-baseline', 'text-decoration-line', 'color'];

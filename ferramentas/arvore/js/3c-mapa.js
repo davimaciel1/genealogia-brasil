@@ -72,7 +72,7 @@ const mapa = (() => {
         for (const x of a) { anoMin = Math.min(anoMin, x); anoMax = Math.max(anoMax, x); }
         q.lug.gente.push(q); pares.push(q);
       }
-      porPos.set(p.pos, l);
+      for (const occ of ocorrenciasDe(p.pos)) porPos.set(occ, l);
       // caminho: junta paradas seguidas no mesmo lugar
       const cam = []; for (const s of paradas.sort((a, b) => a.ord - b.ord)) { const u = cam[cam.length - 1]; if (u && u.q === s.q) { u.fim = s.ano || u.fim; u.talvez = u.talvez && s.talvez; } else cam.push({ q: s.q, ini: s.ano, fim: s.ano, talvez: s.talvez }); }
       l.cam = cam;
@@ -181,7 +181,7 @@ const mapa = (() => {
   const quantos = (n, a = 'pessoa', b = 'pessoas') => `${n} ${n === 1 ? a : b}`;
   const curto = pos => { const s = semTitulo(pos).split(' ').filter(x => !/^d[aeo]s?$/.test(x)), a = primeiro(pos); const u = s[s.length - 1]; return a.endsWith(u) ? a : `${a} ${u}`; };
   const nomeMapa = pos => { if (innerWidth >= 1400) return semTitulo(pos); const c = curto(pos), p = c.split(' '); return cel && p.length > 2 && c.length > 19 ? `${p[0]} ${p[1][0]}. ${p.slice(2).join(' ')}` : c; };
-  const visivel = q => (!est.ramo || ramo(q.pos) === est.ramo) && (est.ano == null || (q.ano != null && q.ano <= est.ano));
+  const visivel = q => (!est.ramo || ocorrenciasVis(q.pos).some(x => ramo(x) === est.ramo)) && (est.ano == null || (q.ano != null && q.ano <= est.ano));
 
   function constroi() {
     const ch = [estado.pistas, estado.esconder, innerWidth >= 1400, cel, W, H].join(); if (ch === feito) return; feito = ch;
@@ -593,7 +593,7 @@ const mapa = (() => {
   const linhaP = (pos, txt) => `<li><button type="button" class="t${ramo(pos)}" data-abre="${pos}">${bola(nivel(pos), ramo(pos))}<span>${T(nome(pos))}<small>${T(txt)}</small></span></button></li>`;
   function htmlLugar(l) {
     const ev = eventos().filter(e => e.lugar === l.slug), pres = l.gente.filter(q => q.pres), cit = new Map(l.gente.filter(q => !q.pres).map(q => [q.pos, relacao(q, '').replace(/^Só é citad/, 'Citad')]));
-    for (const e of ev) if (e.doc) for (const x of e.doc.papeis || []) if (x.pos && PES.has(x.pos) && !OCULTOS.has(x.pos) && (estado.pistas || !ePista(x.pos)) && !pres.some(q => q.pos === x.pos) && !cit.has(x.pos)) cit.set(x.pos, `${maiuscula(x.papel || 'citada')}, em ${e.ano}`);
+    for (const e of ev) if (e.doc) for (const x of e.doc.papeis || []) { const cp = x.pos ? canonDe(x.pos) : 0; if (cp && PES.has(cp) && !OCULTOS.has(cp) && (estado.pistas || !ePista(cp)) && !pres.some(q => q.pos === cp) && !cit.has(cp)) cit.set(cp, `${maiuscula(x.papel || 'citada')}, em ${e.ano}`); }
     const so = [...cit].sort((a, b) => a[0] - b[0]);
     return `<section class="fLug"><header class="pcab t0"><h2 tabindex="-1">${T(l.nome)}</h2><p class="par">${T(l.l.regiao || '')}</p></header>
       ${l.l.nota ? `<p class="fNota">${l.aprox ? '<i class="apx" aria-hidden="true"></i>' : ''}${T(l.l.nota)}</p>` : ''}
@@ -602,7 +602,7 @@ const mapa = (() => {
       ${ev.length ? `<h3>Papéis e fatos, ano a ano</h3><ul class="lista">${ev.map(e => `<li><button type="button" ${e.doc ? `data-doc="${esc(e.doc.slug)}"` : `data-abre="${e.gente[0]}"`}><b>${e.ano}</b><span>${T(e.titulo)}${e.doc ? '' : `<small>${T(e.gente.map(nome).join(', '))}. Sem papel aqui.</small>`}</span></button></li>`).join('')}</ul>` : ''}</section>`;
   }
   function abreFora() {
-    estado.sel = null; estado.irm = null; est.lugar = []; const soCit = [...porPos].filter(([, l]) => !l.some(q => q.pres)).map(([p]) => p);
+    estado.sel = null; estado.irm = null; est.lugar = []; const soCit = [...porPos].filter(([p, l]) => !temMesmoQue(p) && !l.some(q => q.pres)).map(([p]) => p);
     abrePainel(`<div data-fora-mapa><header class="pcab t0"><h2 tabindex="-1">Fora do mapa</h2></header><p>${!fora.length ? 'Todo mundo que já morreu tem algum lugar nos papéis.' : fora.length > 1 ? `Estas ${fora.length} pessoas estão na árvore, mas nenhum papel que lemos diz um lugar da vida delas.` : 'Esta pessoa está na árvore, mas nenhum papel que lemos diz um lugar da vida dela.'}</p><ul class="gLug">${fora.map(p => linhaP(p, [maiuscula(grau(p)), anos(PES.get(p))].filter(Boolean).join(', '))).join('')}</ul>${soCit.length ? `<h3>No mapa, mas só citadas</h3><p class="nota">O nome delas está em papéis de um lugar. Nada prova que estiveram nele.</p><ul class="gLug so">${soCit.map(p => linhaP(p, porPos.get(p).map(q => relacao(q, emLugar(q.lug)).replace(/^Só é/, 'É')).join('. '))).join('')}</ul>` : ''}${FAM.com_vivos ? '' : '<p class="nota">Quem está vivo não aparece no mapa, por escolha.</p>'}</div>`);
     obj.acende(0);
   }
@@ -684,7 +684,7 @@ const mapa = (() => {
   function ajustaTempo() {
     temp.hidden = anoMin > anoMax; if (temp.hidden) return; // sem lugar com ano, não há o que tocar
     const r = $('input', temp), s = $('.mTrilho svg', temp), w = $('.mTrilho', temp).clientWidth || 600, a = anoMin - 1, b = anoMax + 1, X = y => 9 + (y - a) / (b - a) * (w - 18); r.min = a; r.max = b; r.value = est.ano ?? b;
-    const c = new Map(); fatosAno = []; for (const p of PES.values()) { if (OCULTOS.has(p.pos) || !porPos.has(p.pos)) continue; for (const f of p.fatos || []) if (f.ano && f.lugar && lugs.has(f.lugar)) { const q = porPos.get(p.pos).find(o => o.lug.slug === f.lugar); if (q) { fatosAno.push({ ano: f.ano, n: f.data ? dataNum(f.data) : f.ano * 1e4, pos: p.pos, f, q, vi: q.viveu.some(x => x.f === f) }); c.set(f.ano, (c.get(f.ano) || 0) + 1); } } for (const [k, v] of [['nasc', 'nasceu'], ['morte', 'morreu']]) { const z = p[k], q = z?.ano && z.lugar && porPos.get(p.pos).find(o => o.lug.slug === z.lugar); if (q) { fatosAno.push({ ano: z.ano, n: z.ano * 1e4 + 9e3, pos: p.pos, f: { texto: k === 'nasc' ? (/^batizad/.test(z.texto) ? 'É batizado.' : 'Nasce.') : 'Morre.' }, q, vi: true }); c.set(z.ano, (c.get(z.ano) || 0) + 1); } } }
+    const c = new Map(); fatosAno = []; for (const p of PES.values()) { if (OCULTOS.has(p.pos) || temMesmoQue(p.pos) || !porPos.has(p.pos)) continue; for (const f of p.fatos || []) if (f.ano && f.lugar && lugs.has(f.lugar)) { const q = porPos.get(p.pos).find(o => o.lug.slug === f.lugar); if (q) { fatosAno.push({ ano: f.ano, n: f.data ? dataNum(f.data) : f.ano * 1e4, pos: p.pos, f, q, vi: q.viveu.some(x => x.f === f) }); c.set(f.ano, (c.get(f.ano) || 0) + 1); } } for (const [k, v] of [['nasc', 'nasceu'], ['morte', 'morreu']]) { const z = p[k], q = z?.ano && z.lugar && porPos.get(p.pos).find(o => o.lug.slug === z.lugar); if (q) { fatosAno.push({ ano: z.ano, n: z.ano * 1e4 + 9e3, pos: p.pos, f: { texto: k === 'nasc' ? (/^batizad/.test(z.texto) ? 'É batizado.' : 'Nasce.') : 'Morre.' }, q, vi: true }); c.set(z.ano, (c.get(z.ano) || 0) + 1); } } }
     fatosAno.sort((x, y) => x.n - y.n);
     s.setAttribute('viewBox', `0 0 ${w} 44`); s.innerHTML = [...c].map(([y, n]) => `<path d="M${n1(X(y))} 17v${-Math.min(13, 3 + n * 2)}"/>`).join('') + Array.from({ length: 60 }, (_, i) => 1000 + i * (b - a > 120 ? 50 : 20)).filter(y => y >= a && y <= b).map(y => `<path class="g" d="M${n1(X(y))} 17v7"/><text x="${n1(X(y))}" y="39" text-anchor="middle">${y}</text>`).join('');
     falaTempo();
@@ -713,17 +713,17 @@ const mapa = (() => {
     palco, svg, C: new Map(), entrou: false, vista: null,
     monta() { V = this.vista = new VistaMapa(jan, () => { pede(); clearTimeout(this.tq); this.tq = setTimeout(ondeEstou, 90); }, { min: 3, max: 5000 }); montaTempo(); controles(); },
     mede() { const { w, h } = V.tamanho(); if (!w) return; cel = celular(); W = w; H = h; U = cel ? .68 : lim(.86, 1.32, Math.min(w / 1310, h / 740)); const d = Math.min(2, devicePixelRatio || 1); if (tela.width !== Math.round(w * d) || tela.height !== Math.round(h * d)) { tela.width = Math.round(w * d); tela.height = Math.round(h * d); } V.min = Math.max(w / 360, h / (CX.y1 - CX.y0)); svg.classList.toggle('cel-m', cel); },
-    desenha(j) { this.mede(); if (!W) return; constroi(); if (!marg.firstChild) margem(); ajustaTempo(); if (j === 'sobe' && !calmo()) { florT = performance.now(); flor = 0; } this.C = new Map([...porPos.keys()].map(pos => [pos, { pos, tipo: 'pessoa' }])); sujo = true; q0 = null; est.foco = estado.sel && porPos.has(estado.sel) ? estado.sel : 0; pede(); },
+    desenha(j) { this.mede(); if (!W) return; constroi(); if (!marg.firstChild) margem(); ajustaTempo(); if (j === 'sobe' && !calmo()) { florT = performance.now(); flor = 0; } this.C = new Map([...porPos.keys()].map(pos => [pos, { pos, tipo: 'pessoa' }])); sujo = true; q0 = null; const selC = estado.sel ? canonDe(estado.sel) : 0; est.foco = selC && porPos.has(selC) ? selC : 0; pede(); },
     inicio(ms) { this.cabe(ms); }, cabe(ms) { if (!W) return; const a = mundo(); V.tocado = false; V.vai(a.x, a.y, a.k, ms); },
     redimensiona() { const t = V.tocado, cx = (W / 2 - V.x) / V.k, cy = (H / 2 - V.y) / V.k; this.desenha(); if (!t) this.cabe(0); else { V.x = W / 2 - cx * V.k; V.y = H / 2 - cy * V.k; V.poe(); } },
     refaz() { if (!G) return; feito = ''; const f = fichaAberta(); if (f && est.lugar.length) { const y = $('.rolo', painel).scrollTop; $('.rolo', painel).innerHTML = est.lugar.map(s => htmlLugar(lugs.get(s))).join(''); $('.rolo', painel).scrollTop = y; } },
     sai() { paraTempo(); if (!painel.hidden && $('.fLug,[data-fora-mapa]', painel)) fechaPainel(); },
-    mostra(pos) { let m = false; if (est.ramo && ramo(pos) !== est.ramo) { poeRamo(0); m = true; } if (est.ano != null) { paraTempo(); poeAno(null); m = true; } return m && false; },
+    mostra(pos) { let m = false; if (est.ramo && !ocorrenciasVis(pos).some(x => ramo(x) === est.ramo)) { poeRamo(0); m = true; } if (est.ano != null) { paraTempo(); poeAno(null); m = true; } return m && false; },
     onde(pos) { const q = porPos.get(pos)?.[0]; return q ? { x: q.x / V.k, y: q.y / V.k, minK: 1 } : null; },
     vizinho() { return 0; }, marcaCaminho() {}, repinta() { pinta(V.x, V.y, V.k); }, pintaEm(ctx, d) { pinta(V.x, V.y, V.k, ctx, d); }, // a imagem para salvar pinta o mapa em tamanho maior
     apaga() { if (!sobre) return; sobre = 0; ult = null; escondeDica(); this.acende(0); },
     acende(pos) {
-      const p = pos || sobre || estado.sel || 0, f = p && porPos && porPos.has(p) ? p : 0; if (!G) return;
+      const p0 = pos || sobre || estado.sel || 0, p = p0 ? canonDe(p0) : 0, f = p && porPos && porPos.has(p) ? p : 0; if (!G) return;
       const l = fichaAberta() ? est.lugar : []; if (!l.length) { const u = est.lugar[0]; est.lugar = []; if (u && painel.hidden && estado.modo === 'mapa') setTimeout(() => { const a = document.activeElement; if (a === document.body || painel.contains(a)) lugs.get(u).rot.focus({ preventScroll: true }); }, 40); if (u && cel && painel.hidden && estado.modo === 'mapa') setTimeout(() => vaiLug(lugs.get(u)), 0); }
       for (const g of lugs.values()) { const s = l.includes(g.slug); g.halo.classList.toggle('sel', s); g.rot.classList.toggle('sel', s); }
       $$('.aceso', svg).forEach(e => e.classList.remove('aceso')); if (f) for (const q of porPos.get(f)) { q.el.classList.add('aceso'); q.ng?.classList.add('aceso'); if (!q.el.parentNode.contains(document.activeElement)) q.el.parentNode.append(q.el); }

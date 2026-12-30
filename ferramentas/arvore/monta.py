@@ -71,8 +71,256 @@ def outra_arvore(v, sem_vivos, avisos):
     return {'arquivo': arq, 'nome': nome}
 
 
+FORCA_NIVEL = {'provado': 4, 'certo': 4, 'provavel': 3, 'familia': 2, 'pista': 1}
+
+
 def ger(pos):
     return pos.bit_length()
+
+
+def e_ancestral(a, b):
+    """Uma posição está na linha direta acima da outra? Pais e avós nunca são a mesma pessoa que o descendente."""
+    x, y = (a, b) if a < b else (b, a)
+    return x >= 1 and (y >> (y.bit_length() - x.bit_length())) == x
+
+
+def auto_implexo(todas_validas, bf, e_fora, docs, hoje, avisos, ponteiros_manuais):
+    """Quando duas posições são a mesma pessoa (por mesmo código de ficha, mesmo casal/pais ou regra em familia.json)
+    e ninguém escreveu 'mesmo_que' à mão, escolhe a posição principal e aponta as outras para ela."""
+    def acima_manual(pos):
+        c = pos >> 1
+        while c >= 1:
+            if c in ponteiros_manuais:
+                return True
+            c >>= 1
+        return False
+
+    candidatos = [p for p in todas_validas if not e_fora(p['pos']) and not acima_manual(p['pos'])]
+    por_pos = {p['pos']: p for p in candidatos}
+    vivos_heur = {p['pos'] for p in candidatos if p.get('vivo') is True or parece_viva(p, docs, hoje) is not None}
+    proibidos = set()
+    for par in lista(bf.get('pessoas_distintas')):
+        ps = [q for q in lista(par) if isinstance(q, int) and not isinstance(q, bool)]
+        if len(ps) < 2:
+            avisos.append(f'familia.json: item em "pessoas_distintas" precisa de pelo menos duas posições: {par}')
+            continue
+        for i, a in enumerate(ps):
+            for b in ps[i + 1:]:
+                proibidos.add((min(a, b), max(a, b)))
+
+    uf = {pos: pos for pos in por_pos}
+    membros = {pos: {pos} for pos in por_pos}
+    canon_manual = {}
+
+    def raiz(x):
+        while uf[x] != x:
+            uf[x] = uf[uf[x]]
+            x = uf[x]
+        return x
+
+    def pode_unir(ra, rb, explicito=False):
+        if ra == rb:
+            return False
+        for a in membros[ra]:
+            for b in membros[rb]:
+                if e_ancestral(a, b):
+                    if explicito:
+                        avisos.append(f'familia.json: posições {a} e {b} estão na mesma linha direta e não podem ser a mesma pessoa')
+                    return False
+                if not explicito and (min(a, b), max(a, b)) in proibidos:
+                    return False
+        return True
+
+    def une(a, b, explicito=False):
+        ra, rb = raiz(a), raiz(b)
+        if not pode_unir(ra, rb, explicito):
+            return False
+        if ra > rb:
+            ra, rb = rb, ra
+        uf[rb] = ra
+        membros[ra] |= membros.pop(rb)
+        if rb in canon_manual and ra not in canon_manual:
+            canon_manual[ra] = canon_manual.pop(rb)
+        else:
+            canon_manual.pop(rb, None)
+        return True
+
+    for pos, p in por_pos.items():
+        mq = p.get('mesmo_que')
+        if mq in por_pos and une(pos, mq, explicito=True):
+            canon_manual[raiz(pos)] = mq
+
+    def nome_norm(p):
+        return ' '.join(dobra(str(p.get('nome') or '')).lower().split())
+
+    def sexo_de(p):
+        return p.get('sexo') if p.get('sexo') in ('M', 'F') else ('F' if p['pos'] % 2 else 'M')
+
+    def ano_nasc(p):
+        n = p.get('nasc')
+        if isinstance(n, dict) and ano_de(n.get('ano') or n.get('texto')):
+            return ano_de(n.get('ano') or n.get('texto'))
+        if isinstance(n, (str, int)) and not isinstance(n, bool) and ano_de(n):
+            return ano_de(n)
+        a = str(p.get('anos') or '')
+        if re.search(r'citad|casad|morreu|falec|viv[ia]', a, re.I) and not re.search(r'\d{4}\s*(?:a|até|-|\u2013)\s*\d{4}|nasc|batiz|cerca de \d{4}', a, re.I):
+            return None
+        return ano_de(a)
+
+    def ano_morte(p):
+        m = p.get('morte')
+        if isinstance(m, dict) and ano_de(m.get('ano') or m.get('texto')):
+            return ano_de(m.get('ano') or m.get('texto'))
+        if isinstance(m, (str, int)) and not isinstance(m, bool) and ano_de(m):
+            return ano_de(m)
+        mm = re.search(r'\d{4}\s*(?:a|até|-|\u2013)\s*(\d{4})', str(p.get('anos') or ''))
+        return int(mm[1]) if mm else None
+
+    def anos_ancora(p):
+        xs = [ano_nasc(p), ano_morte(p), *(ano_de(f.get('ano')) for f in lista(p.get('fatos')) if isinstance(f, dict))]
+        xs = [x for x in xs if x]
+        if not xs and p.get('anos'):
+            xs = [int(m) for m in re.findall(r'(?<!\d)\d{4}(?!\d)', str(p['anos']))]
+        return xs
+
+    def compativeis_tempo(a, b, janela=15):
+        na, nb = ano_nasc(a), ano_nasc(b)
+        if na and nb and abs(na - nb) > janela:
+            return False
+        ma, mb = ano_morte(a), ano_morte(b)
+        if ma and mb and abs(ma - mb) > janela:
+            return False
+        aa, ab = anos_ancora(a), anos_ancora(b)
+        if aa and ab and (min(aa) - max(ab) > 35 or min(ab) - max(aa) > 35):
+            return False
+        return True
+
+    todos_vivos_flag = {p['pos'] for p in todas_validas if p.get('vivo') is True}
+    for grupo in lista(bf.get('mesma_pessoa')):
+        ps = [q for q in lista(grupo) if isinstance(q, int) and not isinstance(q, bool)]
+        if len(ps) < 2:
+            avisos.append(f'familia.json: item em "mesma_pessoa" precisa de pelo menos duas posições: {grupo}')
+            continue
+        validos = [q for q in ps if q in por_pos]
+        if any(q in todos_vivos_flag for q in ps) or (validos and parece_viva_grupo([por_pos[q] for q in validos], docs, hoje) is not None):
+            avisos.append(f'familia.json: "mesma_pessoa" não pode incluir pessoa viva: {grupo}')
+            continue
+        if len(validos) < len(ps):
+            avisos.append(f'familia.json: posição de "mesma_pessoa" não existe em pessoas.json: {[q for q in ps if q not in por_pos]}')
+        for q in validos[1:]:
+            une(validos[0], q, explicito=True)
+
+    por_id = {}
+    for p in candidatos:
+        fid = str(p.get('id') or '').strip()
+        if fid:
+            por_id.setdefault(fid, []).append(p)
+    for fid, l in por_id.items():
+        for i, a in enumerate(l):
+            for b in l[i + 1:]:
+                if sexo_de(a) != sexo_de(b) or not compativeis_tempo(a, b, janela=25):
+                    avisos.append(f'código {fid} repetido em fichas incompatíveis ({a["pos"]} e {b["pos"]}): não foram juntadas')
+                    continue
+                une(a['pos'], b['pos'])
+
+    mortos_heur = [p for p in candidatos if p['pos'] not in vivos_heur]
+    sozinhas = set()  # quem foi juntado pelo nome, para avisar no fim
+    mudou = True
+    while mudou:
+        mudou = False
+        por_nome = {}
+        for p in mortos_heur:
+            nm = nome_norm(p)
+            if len(nm.split()) >= 2:
+                por_nome.setdefault((nm, sexo_de(p)), []).append(p)
+        for l in por_nome.values():
+            if len(l) < 2:
+                continue
+            for i, a in enumerate(l):
+                for b in l[i + 1:]:
+                    pa, pb = a['pos'], b['pos']
+                    if raiz(pa) == raiz(pb):
+                        continue
+                    ida, idb = str(a.get('id') or '').strip(), str(b.get('id') or '').strip()
+                    if ida and idb and ida != idb:
+                        continue
+                    if not compativeis_tempo(a, b, janela=15):
+                        continue
+                    filho_igual = pa > 1 and pb > 1 and (pa >> 1) in uf and (pb >> 1) in uf and raiz(pa >> 1) == raiz(pb >> 1)
+                    ca, cb = por_pos.get(pa ^ 1), por_pos.get(pb ^ 1)
+                    conj_igual = bool(ca and cb and ca['pos'] not in vivos_heur and cb['pos'] not in vivos_heur and (raiz(ca['pos']) == raiz(cb['pos']) or (
+                        nome_norm(ca) == nome_norm(cb) and len(nome_norm(ca).split()) >= 2 and compativeis_tempo(ca, cb, janela=15))))
+                    fa, fb = por_pos.get(2 * pa), por_pos.get(2 * pb)
+                    ma, mb = por_pos.get(2 * pa + 1), por_pos.get(2 * pb + 1)
+                    pai_ok = bool(fa and fb and fa['pos'] not in vivos_heur and fb['pos'] not in vivos_heur and (raiz(fa['pos']) == raiz(fb['pos']) or (
+                        nome_norm(fa) == nome_norm(fb) and len(nome_norm(fa).split()) >= 2 and compativeis_tempo(fa, fb, janela=15))))
+                    mae_ok = bool(ma and mb and ma['pos'] not in vivos_heur and mb['pos'] not in vivos_heur and (raiz(ma['pos']) == raiz(mb['pos']) or (
+                        nome_norm(ma) == nome_norm(mb) and len(nome_norm(ma).split()) >= 2 and compativeis_tempo(ma, mb, janela=15))))
+                    # nome igual sozinho não basta: sem data dos dois lados, só junta se o parente ao lado já for a mesma pessoa
+                    com_data = bool(anos_ancora(a) and anos_ancora(b))
+                    if not com_data:
+                        conj_igual = conj_igual and raiz(ca['pos']) == raiz(cb['pos'])
+                    pais_iguais = (pai_ok or mae_ok) and (com_data or (pai_ok and mae_ok and raiz(fa['pos']) == raiz(fb['pos']) and raiz(ma['pos']) == raiz(mb['pos'])))
+                    if (filho_igual or conj_igual or pais_iguais) and une(pa, pb):
+                        mudou = True
+                        sozinhas.update((pa, pb))
+
+    memo_acima = {}
+
+    def acima(pos):
+        if pos not in memo_acima:
+            memo_acima[pos] = sum(1 + acima(q) for q in (2 * pos, 2 * pos + 1) if q in por_pos)
+        return memo_acima[pos]
+
+    def forca_caminho(pos):
+        f, c = 4, pos
+        while c > 1:
+            if c in por_pos:
+                nv = por_pos[c].get('nivel')
+                f = min(f, FORCA_NIVEL[nv] if nv in FORCA_NIVEL else (4 if c in vivos_heur else 2))
+            c >>= 1
+        return f
+
+    canon_de, juntadas = {}, []
+    for rg, occs in sorted(membros.items(), key=lambda kv: min(kv[1])):
+        if len(occs) == 1:
+            only = next(iter(occs))
+            canon_de[only] = only
+            continue
+        ordenadas = sorted(occs)
+        canon = canon_manual.get(rg)
+        if canon not in occs:
+            canon = min(ordenadas, key=lambda q: (
+                0 if (q == 1 or canon_de.get(q >> 1, q >> 1) == (q >> 1)) else 1,
+                -forca_caminho(q),
+                -acima(q),
+                q,
+            ))
+        c_ficha = por_pos[canon]
+        for q in ordenadas:
+            if q != canon:
+                for k in ('sexo', 'anos', 'nasc', 'morte', 'titulo', 'id'):
+                    if not c_ficha.get(k) and por_pos[q].get(k):
+                        v = por_pos[q][k]
+                        c_ficha[k] = dict(v) if isinstance(v, dict) else v
+                if por_pos[q].get('outros_nomes'):
+                    atuais = [str(x) for x in lista(c_ficha.get('outros_nomes')) if x]
+                    for x in lista(por_pos[q].get('outros_nomes')):
+                        if x and str(x) not in atuais and str(x) != c_ficha['nome']:
+                            atuais.append(str(x))
+                    if atuais:
+                        c_ficha['outros_nomes'] = atuais
+        for q in ordenadas:
+            canon_de[q] = canon
+            if q == canon:
+                por_pos[q].pop('mesmo_que', None)
+            else:
+                por_pos[q]['mesmo_que'] = canon
+                if q in sozinhas or canon in sozinhas:
+                    juntadas.append(f'{q} e {canon}')
+    if juntadas:
+        avisos.append('juntei como a mesma pessoa, pelo nome, pela época e pela família: ' + ', '.join(juntadas)
+                      + '. Confira. Se forem duas pessoas, ponha o par em "pessoas_distintas", no familia.json')
 
 
 def dobra(s):
@@ -273,7 +521,11 @@ class Esconde:
 
     def dentro(self, d, span):  # faz parte do nome de um falecido?
         a, b = span
-        return bool(self.fixos) and any(m.start() <= a - max(0, a - 80) and m.end() >= b - max(0, a - 80) and m.end() - m.start() > b - a for m in self.fixos.finditer(d[max(0, a - 80):b + 80]))
+        base = max(0, a - 80)
+        return bool(self.fixos) and any(
+            (base + m.start()) <= a and (base + m.end()) >= b and (m.end() - m.start()) > (b - a)
+            for m in self.fixos.finditer(d[base:b + 80])
+        )
 
 
 # ---------- a montagem ----------
@@ -354,6 +606,12 @@ def monta(dados, fotos, sem_vivos=False, hoje=None, com_vivos=False):
             else:
                 p['mesmo_que'] = atual
                 raiz_grupo[pos] = atual
+
+    ponteiros_manuais = {p['pos']: p['mesmo_que'] for p in todas_validas if p.get('mesmo_que') and not e_fora(p['pos'])}
+    auto_implexo(todas_validas, bf, e_fora, brutos, hoje, avisos, ponteiros_manuais)
+    for p in todas_validas:
+        mq = p.get('mesmo_que')
+        raiz_grupo[p['pos']] = mq if mq in por_pos_todos else p['pos']
 
     # Agrupa canônica + ponteiros (incluindo quem está em 'fora') e decide vivo/morto antes de chamar anota()
     grupos = {}
@@ -436,7 +694,7 @@ def monta(dados, fotos, sem_vivos=False, hoje=None, com_vivos=False):
         if pos != raiz_g and not grupo_vivo[raiz_g]:
             for k in ('sexo', 'anos', 'nasc', 'morte', 'titulo', 'id'):
                 if not p.get(k) and canon.get(k):
-                    p[k] = canon[k]
+                    p[k] = dict(canon[k]) if isinstance(canon[k], dict) else canon[k]
             if not p.get('outros_nomes') and canon.get('outros_nomes'):
                 p['outros_nomes'] = list(canon['outros_nomes'])
         motivo = motivo_por_grupo.get(raiz_g)
@@ -495,8 +753,8 @@ def monta(dados, fotos, sem_vivos=False, hoje=None, com_vivos=False):
         if pos > 1 and pos >> 1 not in vistos:
             avisos.append(f'{pos}: o filho dela ou dele ({pos >> 1}) não está na lista')
 
-    # avisa se há antepassados pendurados acima de um ponteiro mesmo_que (eles ficam fora do desenho)
-    ponteiros = {p['pos']: p['mesmo_que'] for p in pessoas if p.get('mesmo_que')}
+    # avisa se há antepassados pendurados acima de um ponteiro mesmo_que escrito à mão (eles ficam fora do desenho)
+    ponteiros = {p['pos']: p['mesmo_que'] for p in pessoas if p.get('mesmo_que') and p['pos'] in ponteiros_manuais}
     for pos in sorted(vistos):
         anc = pos >> 1
         while anc >= 1:

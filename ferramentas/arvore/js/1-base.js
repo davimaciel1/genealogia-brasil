@@ -77,14 +77,17 @@ const celular = () => innerWidth < 760;
 const estado = {
   aba: 'arvore',
   modo: ['leque', 'arvore', 'datas', 'mapa'].includes(guarda.le('modo')) ? guarda.le('modo') : 'arvore',
-  pistas: true, esconder: !!FAM.sem_vivos, geracoes: 10, sel: null, fechados: new Set(),
+  pistas: true, esconder: !!FAM.sem_vivos, geracoes: 10, sel: null, fechados: new Set(), implexoAbertos: new Set(),
   irmaos: guarda.le('irmaos') !== 'nao', irmX: new Set(), irm: null // irmX: as pessoas que fogem da regra geral
 };
 
 const maiuscula = s => s.charAt(0).toUpperCase() + s.slice(1);
 const ger = pos => 32 - Math.clz32(pos);
-const ePonteiro = pos => { const p = PES.get(pos); return !!(p && p.mesmo_que && PES.has(p.mesmo_que)); };
-const acimaDePonteiro = pos => { for (let q = pos >> 1; q >= 1; q >>= 1) if (ePonteiro(q)) return true; return false; };
+const temMesmoQue = pos => { const p = PES.get(pos); return !!(p && p.mesmo_que && PES.has(p.mesmo_que)); };
+const temPaisProprios = pos => [2 * pos, 2 * pos + 1].some(q => PES.has(q) && !FORA.has(q));
+const podaImplexo = pos => temMesmoQue(pos) && !(estado.implexoAbertos.has(pos) && temPaisProprios(pos));
+const ePonteiro = temMesmoQue;
+const acimaDePonteiro = pos => { for (let q = pos >> 1; q >= 1; q >>= 1) if (temMesmoQue(q)) return true; return false; };
 const MAXG = Math.max(1, ...[...PES.keys()].filter(q => !FORA.has(q) && !acimaDePonteiro(q)).map(ger));
 const ramo = pos => ger(pos) < 3 ? 0 : pos >> (ger(pos) - 3);
 const eMulher = pos => { const p = PES.get(pos); return p && p.sexo ? p.sexo === 'F' : pos % 2 === 1; };
@@ -179,13 +182,15 @@ function eloFraco(pos) {
 const passoDe = pos => { const p = PES.get(pos); return (p && p.passo) || {}; };
 const pendurados = pos => [...PES.keys()].filter(q => !ePista(q) && !acimaDePonteiro(q) && q > pos && (q >> (ger(q) - ger(pos))) === pos).length;
 
-/* Documentos de uma pessoa: os que a citam e os que os fatos dela citam */
+/* Documentos de uma pessoa: os que a citam e os que os fatos dela citam (em qualquer ocorrência dela) */
 function docsDe(pos) {
   const p = PES.get(pos); if (!p || OCULTOS.has(pos)) return [];
-  const s = new Set();
-  for (const d of DOCS.values()) if ((d.papeis || []).some(x => x.pos === pos)) s.add(d.slug);
-  for (const k of passoDe(pos).docs || []) if (DOCS.has(k)) s.add(k);
-  for (const f of p.fatos || []) for (const k of f.docs || []) if (DOCS.has(k)) s.add(k);
+  const s = new Set(), occs = new Set([pos, canonDe(pos), ...outrosLugares(pos)]);
+  for (const d of DOCS.values()) if ((d.papeis || []).some(x => occs.has(x.pos))) s.add(d.slug);
+  for (const q of occs) {
+    for (const k of passoDe(q).docs || []) if (DOCS.has(k)) s.add(k);
+    for (const f of PES.get(q)?.fatos || []) for (const k of f.docs || []) if (DOCS.has(k)) s.add(k);
+  }
   return [...s].map(k => DOCS.get(k)).sort((a, b) => (a.ano || 9999) - (b.ano || 9999));
 }
 const ramosDoDoc = d => [...new Set((d.papeis || []).map(x => ramo(x.pos)).filter(Boolean))];
@@ -209,11 +214,23 @@ function diaMes(s) {
 }
 
 /* Implexo: outras posições da árvore que são a mesma pessoa */
-const canonDe = pos => { const p = PES.get(pos); return p && p.mesmo_que && PES.has(p.mesmo_que) ? p.mesmo_que : pos; };
+const IMP_CAMINHO = 'M-2.3 0a2.1 2.1 0 1 0 -4.2 0a2.1 2.1 0 1 0 4.2 0M2.3 0a2.1 2.1 0 1 1 4.2 0a2.1 2.1 0 1 1 -4.2 0M-2.3 0L2.3 0';
+const canonDe = pos => {
+  const p = PES.get(pos), c = p && p.mesmo_que && PES.has(p.mesmo_que) ? p.mesmo_que : pos;
+  if (!FORA.has(c) && (estado.pistas || !ePista(c))) return c;
+  return [...PES.keys()].find(q => !FORA.has(q) && (estado.pistas || !ePista(q)) && ((PES.get(q)?.mesmo_que || q) === c)) || pos;
+};
 function outrosLugares(pos) {
   const c = canonDe(pos);
   return [...PES.keys()].filter(q => q !== pos && !FORA.has(q) && !acimaDePonteiro(q) && canonDe(q) === c).sort((a, b) => a - b);
 }
+const ocorrenciasDe = pos => { const c = canonDe(pos); return [...new Set([c, ...outrosLugares(c)])].filter(q => PES.has(q) && !FORA.has(q)).sort((a, b) => a - b); };
+const ocorrenciasVis = pos => ocorrenciasDe(pos).filter(q => estado.pistas || !ePista(q));
+const temImplexo = pos => ocorrenciasVis(pos).length > 1;
+const temAlgumImplexo = () => D.pessoas.some(p => !acimaDePonteiro(p.pos) && temImplexo(p.pos));
+const implexoSvg = (x, y, escS = 1, cls = 'imp-selo') => S('g', { class: cls, transform: `translate(${n2(x)} ${n2(y)})${escS === 1 ? '' : ` scale(${n2(escS)})`}`, 'aria-hidden': 'true' }, S('circle', { r: 7.6, class: 'imp-halo' }), S('path', { d: IMP_CAMINHO, class: 'imp-miolo' }));
+const impHtml = (cls = '') => `<svg class="imp-ic${cls ? ' ' + cls : ''}" viewBox="-9 -9 18 18" aria-hidden="true"><circle r="7.8" class="imp-halo"/><path d="${IMP_CAMINHO}" class="imp-miolo"/></svg>`;
+const impAmostra = () => `<svg class="amostra" viewBox="0 0 30 18" aria-hidden="true"><g transform="translate(15 9)"><circle r="7.6" class="imp-halo"/><path d="${IMP_CAMINHO}" class="imp-miolo"/></g></svg>`;
 
 /* Quem aparece: pessoa, pista, casa vazia ou "?" */
 function casas(maxG, pistas) {
@@ -225,7 +242,7 @@ function casas(maxG, pistas) {
     const p = PES.get(pos), ok = p && (pistas || !ePista(pos));
     if (!ok) { m.set(pos, { pos, tipo: 'falta', nivel: 'falta' }); return; }
     m.set(pos, { pos, tipo: 'pessoa', nivel: pos === 1 ? 'raiz' : nivel(pos) });
-    if (p.mesmo_que && PES.has(p.mesmo_que)) return; // a ascendência já está na posição canônica
+    if (podaImplexo(pos)) return; // a ascendência já está na posição canônica
     if (nivel(pos) === 'pista' && !PES.has(2 * pos) && !PES.has(2 * pos + 1)) return; // não se procura além de uma pista
     anda(2 * pos); anda(2 * pos + 1);
   };
@@ -332,7 +349,14 @@ function mostraDica(html, x, y) {
 }
 const escondeDica = () => { dica.hidden = true; };
 function htmlDica(c) {
+  if (c.portal) {
+    const mesmo = ramo(c.ref) === ramo(c.pos), onde = mesmo ? 'neste mesmo ramo' : `no ramo ${RAMOS[ramo(c.ref)]?.nome || ''}`;
+    const quem = c.ref > 1 ? `, acima de ${nome(c.ref >> 1)}` : '';
+    const sub = c.escond ? ` Os ${c.escond} antepassados estão abertos lá.` : '';
+    return `<b>${impHtml()}${esc(nome(c.pos))}</b><span>Já aparece ${esc(onde + quem)}.${esc(sub)}</span><span class="dd">Clique para ir até o ramo aberto</span>`;
+  }
   if (c.tipo === 'falta') { const f = c.pos >> 1; return `<b>Falta descobrir</b><span>${c.dois ? 'os pais' : c.pos % 2 ? 'a mãe' : 'o pai'} de ${esc(nome(f))}</span>`; }
-  const p = PES.get(c.pos);
-  return `<b>${esc(nome(c.pos))}</b><span>${[c.pos === 1 ? '' : maiuscula(grau(c.pos)), anos(p)].filter(Boolean).map(esc).join(', ')}</span>${c.pos > 1 && !OCULTOS.has(c.pos) ? `<span class="dn">${amostra(nivel(c.pos), ramo(c.pos))}${esc(NIVEIS[nivel(c.pos)].rot)}</span>` : ''}`;
+  const p = PES.get(c.pos), nOcc = ocorrenciasVis(c.pos).length;
+  const repTxt = nOcc > 1 ? `<span class="dd">Aparece ${nOcc} vezes na árvore</span>` : '';
+  return `<b>${nOcc > 1 ? impHtml() : ''}${esc(nome(c.pos))}</b><span>${[c.pos === 1 ? '' : maiuscula(grau(c.pos)), anos(p)].filter(Boolean).map(esc).join(', ')}</span>${repTxt}${c.pos > 1 && !OCULTOS.has(c.pos) ? `<span class="dn">${amostra(nivel(c.pos), ramo(c.pos))}${esc(NIVEIS[nivel(c.pos)].rot)}</span>` : ''}`;
 }

@@ -161,9 +161,15 @@ const datas = (() => {
      Cada casal fica junto, e logo abaixo vêm os pais dele e depois os pais dela: quem desce a página volta no tempo. */
   const op = { ramo: 0, irmaos: false };
   const usa = q => PES.has(q) && !FORA.has(q) && !acimaDePonteiro(q) && (estado.pistas || !ePista(q));
+  const repNoFiltro = q => {
+    const c = canonDe(q);
+    if (!op.ramo || ramo(c) === op.ramo || ger(c) < 3) return c;
+    return ocorrenciasVis(q).find(x => ramo(x) === op.ramo) || c;
+  };
+  const usaLinha = q => usa(q) && repNoFiltro(q) === q;
   function casais(r) {
-    if (!r) return [[1], [2, 3].filter(usa)].filter(c => c.length);
-    const l = [[r].filter(usa)], anda = a => { const c = [2 * a, 2 * a + 1].filter(usa); if (c.length) { l.push(c); c.forEach(anda); } };
+    if (!r) return [[1], [2, 3].filter(usaLinha)].filter(c => c.length);
+    const l = [[r].filter(usaLinha)], anda = a => { const c = [2 * a, 2 * a + 1].filter(usaLinha); if (c.length) { l.push(c); c.forEach(anda); } };
     anda(r); return l;
   }
   const IMPERIO = 1822 + 8 / 12, REPUBLICA = 1889 + 10.5 / 12, ABOLICAO = 1888 + 4.4 / 12;
@@ -217,7 +223,7 @@ const datas = (() => {
     if (!mede()) return; larguraFeita = G.R; meiaPega = 0;
     const quais = op.ramo ? [op.ramo] : [0, ...RAMOS_SIM], LIR = cel() ? 34 : 25, CAB = cel() ? 38 : 42; let y = cel() ? 2 : 6;
     // um ramo sozinho: as linhas se abrem para ocupar a folha
-    const cs = quais.flatMap(casais), n = cs.flat().filter(q => !vidaDe(q).semData).length, sobra = op.irmaos ? 0 : (G.B - G.T - 90 - CAB * quais.length - 8 * cs.length) / n;
+    const cs = quais.flatMap(casais), n = cs.flat().filter(q => !vidaDe(canonDe(q)).semData).length, sobra = op.irmaos ? 0 : (G.B - G.T - 90 - CAB * quais.length - 8 * cs.length) / n;
     const LIN = cel() ? 41 : lim(piso(sobra), 32, 44);
     linhas = []; grupos = []; gFilas.replaceChildren(); gRot.replaceChildren(); html.replaceChildren(); datas.C.clear(); const pautas = [];
     for (const r of quais) {
@@ -226,8 +232,8 @@ const datas = (() => {
       cab.innerHTML = r ? `<h3>${esc(RAMOS[r].nome)}</h3><span>${maiuscula(RAMOS[r].de)}</span>` : `<h3>${semRaiz() ? 'O começo da árvore' : `${esc(primeiro(1))} e os pais`}</h3>`;
       g.el = cab;
       for (const c of casais(r)) {
-        const aqui = c.filter(q => { datas.C.set(q, { pos: q, tipo: 'pessoa' }); if (!vidaDe(q).semData) return true; sem.push(q); return false; });
-        for (const q of aqui) { const h = OCULTOS.has(q) ? (cel() ? 33 : 27) : LIN; linhas.push(fila({ pos: q, v: vidaDe(q), y, h, ly: h - 9 })); pautas.push(y + h - 9); y += h; }
+        const aqui = c.filter(q => { for (const occ of ocorrenciasVis(q)) datas.C.set(occ, { pos: occ, tipo: 'pessoa' }); if (!vidaDe(canonDe(q)).semData) return true; sem.push(q); return false; });
+        for (const q of aqui) { const h = OCULTOS.has(q) ? (cel() ? 33 : 27) : LIN; linhas.push(fila({ pos: q, v: vidaDe(canonDe(q)), y, h, ly: h - 9 })); pautas.push(y + h - 9); y += h; }
         if (op.irmaos) for (const q of c) for (const x of irmaosDe(q)) {
           const v = vidaIrm(x); if (v.semData) { semI.push(x); continue; }
           linhas.push(fila({ pos: q, irm: x, v, y, h: LIR, ly: LIR - 6 })); pautas.push(y + LIR - 6); y += LIR;
@@ -354,15 +360,20 @@ const datas = (() => {
   const eventosD = () => evs ||= eventos();
   const doRamo = q => !op.ramo || ramo(q) === op.ramo || (ger(q) < 3 && !op.ramo);
   function conta(a) {
-    const c = [], t = [], s = [];
-    for (const q of [...PES.keys()]) { if (!doRamo(q) || !usa(q)) continue; const v = vidaDe(q); if (v.semData) continue; const e = noAno(v, a); if (e) (ePista(q) ? s : e === 'certo' ? c : t).push(q); }
+    const c = [], t = [], s = [], vistos = new Set();
+    for (const q of [...PES.keys()]) {
+      if (!doRamo(q) || !usa(q)) continue;
+      const c0 = canonDe(q); if (vistos.has(c0)) continue; vistos.add(c0);
+      const rep = repNoFiltro(c0), v = vidaDe(c0); if (v.semData) continue;
+      const e = noAno(v, a); if (e) (ePista(c0) ? s : e === 'certo' ? c : t).push(rep);
+    }
     const o = new Map(linhas.filter(r => !r.irm).map((r, i) => [r.pos, i])), ord = (x, y) => (o.get(x) ?? 0) - (o.get(y) ?? 0);
     return { c: c.sort(ord), t: t.sort(ord), s: s.sort(ord) };
   }
   const contagemH = n => contagem(n).split(', ').map((s, i, l) => `<span>${s}${i < l.length - 1 ? ',' : ''}</span>`).join(' ');
   const contagem = n => `${n.c.length ? `${n.c.length} ${n.c.length > 1 ? 'vivos' : 'vivo'} com certeza` : 'Ninguém vivo com certeza'}${n.t.length ? `, ${n.t.length} talvez` : ''}`;
   function idade(q, a) {
-    const v = vidaDe(q); if (v.vivo || v.nasc == null || v.nascTipo === 'fraco') return '';
+    const v = vidaDe(canonDe(q)); if (v.vivo || v.nasc == null || v.nascTipo === 'fraco') return '';
     const n = a - piso(v.nasc), m = v.morte != null && piso(v.morte) === a; if (n === 0) return m ? '' : 'nasce neste ano';
     const an = `${v.margem > 0 ? (n < 2 ? 'perto de ' : 'uns ') : ''}${n} ${n === 1 ? 'ano' : 'anos'}`; return m ? 'morre neste ano' : an;
   }
@@ -397,17 +408,17 @@ const datas = (() => {
 
   /* ---------- 7. Acender a pessoa, os pais, os filhos e o caminho ---------- */
   function acendeJa() {
-    const pos = aceso; palco.classList.toggle('foco', !!pos); if (!pos) { gFios.replaceChildren(); gVida.replaceChildren(); return; }
-    const s = new Set([...caminho(pos), 1, 2 * pos, 2 * pos + 1]);
+    const pos = aceso ? repNoFiltro(aceso) : 0; palco.classList.toggle('foco', !!pos); if (!pos) { gFios.replaceChildren(); gVida.replaceChildren(); return; }
+    const s = new Set([...caminho(pos), 1, 2 * pos, 2 * pos + 1].map(repNoFiltro));
     for (const r of linhas) { const on = !r.irm ? s.has(r.pos) : r.pos === pos; r.g.classList.toggle('aceso', on); r.rot.classList.toggle('aceso', on); r.rot.classList.toggle('alvo', !r.irm && r.pos === pos); r.g.classList.toggle('alvo', !r.irm && r.pos === pos); }
     $$('.cel', html).forEach(e => e.classList.toggle('aceso', s.has(+e.dataset.pos))); pintaFios();
   }
   /* Fio fino: do nascimento do filho até a linha do pai e da mãe. Só onde o nascimento tem data. */
   function pintaFios() {
-    const pos = aceso, L = new Map(linhas.filter(r => !r.irm).map(r => [r.pos, r])), f = [], y = q => L.get(q).y + L.get(q).ly;
+    const pos = aceso ? repNoFiltro(aceso) : 0, L = new Map(linhas.filter(r => !r.irm).map(r => [r.pos, r])), f = [], y = q => L.get(q).y + L.get(q).ly;
     const liga = c => {
-      const v = L.has(c) && vidaDe(c); if (!v || v.nasc == null) return; const x = n1(X(v.nasc));
-      for (const q of [2 * c, 2 * c + 1]) if (L.has(q) && (c === pos || q === pos || caminho(pos).includes(q))) f.push(S('path', { class: `fioD t${ramo(q)}${ePista(q) || v.nascTipo !== 'firme' ? ' fraco' : ''}`, d: `M${x} ${y(c)}V${y(q)}` }), S('circle', { class: `noD t${ramo(q)}`, cx: x, cy: y(q), r: 3.4 }));
+      const v = L.has(c) && vidaDe(canonDe(c)); if (!v || v.nasc == null) return; const x = n1(X(v.nasc));
+      for (const q0 of [2 * c, 2 * c + 1]) { const q = repNoFiltro(q0); if (L.has(q) && (c === pos || q === pos || caminho(pos).map(repNoFiltro).includes(q))) f.push(S('path', { class: `fioD t${ramo(q)}${ePista(q) || v.nascTipo !== 'firme' ? ' fraco' : ''}`, d: `M${x} ${y(c)}V${y(q)}` }), S('circle', { class: `noD t${ramo(q)}`, cx: x, cy: y(q), r: 3.4 })); }
     };
     liga(pos); caminho(pos).slice(1).forEach(liga); gFios.replaceChildren(...f);
     const r = L.get(pos), v = r?.v; gVida.setAttribute('transform', gFundo.getAttribute('transform') || '');
@@ -545,15 +556,15 @@ const datas = (() => {
     /* o painel abriu ou fechou: a folha mudou de largura */
     ajusta() { if (!mede()) return false; if (larguraFeita !== G.R) this.fixa(arruma); return true; },
     cabe(ms = 420) { if (!this.ajusta()) return; V.tocado = false; V.leva({ k: V.min, x: G.l }, ms); },
-    mostra(pos) { if (op.ramo && ramo(pos) !== op.ramo) { op.ramo = 0; $('#dRamo').value = 0; return true; } return false; },
+    mostra(pos) { if (op.ramo && !ocorrenciasVis(pos).some(x => ramo(x) === op.ramo)) { op.ramo = 0; $('#dRamo').value = 0; return true; } return false; },
     traz(pos) {
-      if (!this.ajusta()) return; const r = linhas.find(q => q.pos === pos && !q.irm), s = r ? null : $(`.dt-sem [data-pos="${pos}"]`, html), y = r ? r.y : s ? s.closest('.dt-sem').offsetTop : null; if (y == null) return;
+      if (!this.ajusta()) return; const alvo = repNoFiltro(pos), r = linhas.find(q => q.pos === alvo && !q.irm), s = r ? null : $(`.dt-sem [data-pos="${alvo}"]`, html), y = r ? r.y : s ? s.closest('.dt-sem').offsetTop : null; if (y == null) return;
       const alt = G.B - G.T, h = r ? r.h : 40, o = {}, cab = 46, ty = y + V.y; if (ty < cab || ty + h > alt - 24) o.y = lim(-(y - alt * .42), Math.min(0, alt - H), 0);
       if (!V.tocado) { o.k = V.min; o.x = G.l; }
       else if (r) { const c = r.v.vivo ? A1 : (r.v.de ?? r.v.t0 ?? r.v.it[0].t), x = tela(c); if (x < G.l || x > G.R - 60) o.x = V.x + (G.l + (G.R - G.l) * .3) - x; }
       V.leva(o, 380);
     },
-    acende(pos) { if (pos && !this.C.has(pos)) pos = 0; if (painelAntes !== painel.hidden) { painelAntes = painel.hidden; if (painelAntes && V.tocado) { this.ajusta(); V.poe(); } } if (pos === aceso) return; aceso = pos; acendeJa(); },
+    acende(pos) { const p = pos ? repNoFiltro(pos) : 0; const ok = p && this.C.has(p) ? p : 0; if (painelAntes !== painel.hidden) { painelAntes = painel.hidden; if (painelAntes && V.tocado) { this.ajusta(); V.poe(); } } if (ok === aceso) return; aceso = ok; acendeJa(); },
     marcaCaminho() {}, onde() { return null; },
     apaga() { area.classList.remove('mira'); if (!sobre) return; sobre = null; escondeDica(); this.acende(estado.sel || 0); },
     vizinho(pos, d) { const l = [...this.C.keys()], o = linhas.filter(r => !r.irm).map(r => r.pos), i = o.indexOf(pos); return i < 0 ? l[l.indexOf(pos) + d] || 0 : o[i + d] || 0; },

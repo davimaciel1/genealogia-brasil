@@ -165,7 +165,7 @@ O que cada campo quer dizer:
 - `pares`: outras pessoas com quem o antepassado teve filhos. Campos: `nome`, `sexo`, `anos`, `nivel`, `por_que`, `contra`, `falta` e `historia`.
 - `irmaos_e_filhos`: outros parentes que só aparecem na ficha. Campos: `nome`, `relacao` e `nota`.
 - `alerta`: um recado curto que aparece no alto da ficha.
-- `mesmo_que`: número da posição canônica quando a mesma pessoa aparece em dois ramos (implexo, como casamento entre primos). A ascendência fica na posição canônica, sem precisar duplicar os pais nem as gerações acima, e cada posição mantém a prova do seu próprio `passo`.
+- `mesmo_que`: número da posição canônica quando a mesma pessoa aparece em dois ramos (implexo, como casamento entre primos). A ascendência fica na posição canônica, sem precisar duplicar os pais nem as gerações acima, e cada posição mantém a prova do seu próprio `passo`. Se os dois galhos já vieram preenchidos sem `mesmo_que`, o `monta.py` também reconhece sozinho quem é a mesma pessoa falecida (pelo mesmo código `id`, ou pelo mesmo nome completo com datas compatíveis e mesmo cônjuge ou pais) e recolhe a cópia repetida num atalho para o ramo aberto. Ele avisa quem juntou. Sem data dos dois lados, nome igual não basta. Juntou quem não devia? Use `pessoas_distintas`, no `familia.json`.
 - `descartados`: quem já foi procurado e não era da família. Evita refazer a mesma busca.
 
 ### documentos.json
@@ -276,6 +276,8 @@ Opcional. Sem ele, valem os padrões.
 - `ramos`: o nome de cada um dos quatro lados, nas posições 4, 5, 6 e 7. O padrão é o sobrenome.
 - `fora`: posições que a família pediu para não pesquisar. Elas ficam em branco, e quem viria acima delas também não entra.
 - `nomes_curtos`: um nome menor, para quando o espaço é pouco.
+- `mesma_pessoa`: lista opcional de grupos de posições (como `[[176, 180]]`) que são a mesma pessoa falecida, quando ainda faltam dados para o `monta.py` perceber sozinho.
+- `pessoas_distintas`: lista opcional de pares de posições (como `[[89, 353]]`) de homônimos que não devem ser juntados.
 - `outra_arvore`: um botão no alto que abre outra página da mesma pasta. Veja abaixo.
 
 ### Família inteira ou um lado só

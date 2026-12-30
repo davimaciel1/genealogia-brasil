@@ -521,18 +521,21 @@ const leque = {
 
   /* ---- Acender a pessoa e o caminho dela ---- */
   acende(pos) {
-    const tem = pos && this.C.get(pos)?.tipo === 'pessoa', r = this.raiz; this.noMiolo = tem ? pos : 0;
-    const c = []; if (tem) for (let q = pos; q >= r && this.dentro(q); q >>= 1) c.push(q);
-    this.acesas = new Set(c); this.svg.classList.toggle('foco', !!tem && pos !== r); this.svg.classList.toggle('fixo', pos === estado.sel && !this.sobre);
+    const p = pos && !this.C.has(pos) && this.C.has(canonDe(pos)) ? canonDe(pos) : pos;
+    const tem = p && this.C.get(p)?.tipo === 'pessoa', r = this.raiz; this.noMiolo = tem ? p : 0;
+    const c = [], pares = tem ? ocorrenciasVis(p).filter(q => q !== p && this.geo.has(q)) : [];
+    if (tem) for (let q = p; q >= r && this.dentro(q); q >>= 1) c.push(q);
+    this.acesas = new Set([...c, ...pares]); this.svg.classList.toggle('foco', !!tem && p !== r); this.svg.classList.toggle('fixo', pos === estado.sel && !this.sobre);
     $$('.aceso', this.svg).forEach(e => e.classList.remove('aceso'));
-    for (const q of c) $$(`.cel[data-pos="${q}"], .rot[data-de="${q}"]`, this.g).forEach(e => e.classList.add('aceso'));
+    for (const q of this.acesas) $$(`.cel[data-pos="${q}"], .rot[data-de="${q}"]`, this.g).forEach(e => e.classList.add('aceso'));
     if (this.sobre && this.C.get(this.sobre)?.tipo === 'falta') this.celas.querySelector(`[data-pos="${this.sobre}"]`)?.classList.add('aceso');
-    $$('.gera', this.regua).forEach(e => e.classList.toggle('ativa', !!tem && pos !== r && +e.dataset.g === ger(pos)));
-    this.marcaCaminho(tem && pos !== r ? pos : 0); this.mostrador(); this.reguaPoe(); this.botaoPoe();
+    $$('.gera', this.regua).forEach(e => e.classList.toggle('ativa', !!tem && p !== r && +e.dataset.g === ger(p)));
+    this.marcaCaminho(tem && p !== r ? p : 0); this.mostrador(); this.reguaPoe(); this.botaoPoe();
   },
   marcaCaminho(pos) {
     this.marca.replaceChildren(); if (!pos || !this.geo.has(pos)) return; let i = 0;
     for (let q = pos; q >= this.raiz && this.geo.has(q); q >>= 1, i++) this.marca.append(S('path', { class: 'halo' + (q === pos ? ' alvo' : ''), style: `animation-delay:${i * 28}ms`, d: this.setor(this.geo.get(q)) }));
+    for (const ou of ocorrenciasVis(pos).filter(q => q !== pos && this.geo.has(q))) this.marca.append(S('path', { class: 'halo par', d: this.setor(this.geo.get(ou)) }));
   },
 
   /* ---- Escolher no celular: um cartão embaixo, com o leque ainda à vista ---- */
@@ -567,7 +570,7 @@ const leque = {
   },
 
   /* ---- Levar a tela até a pessoa ---- */
-  onde(pos) { const z = this.geo.get(pos); if (!z) return null; const [x, y] = pos === this.raiz ? this.pt(z.r1 * .45, 90) : this.pt((z.r0 + z.r1) / 2, (z.a0 + z.a1) / 2); return { x, y, w: (z.r1 - z.r0) / 2, minK: 1 }; },
+  onde(pos) { const p = this.geo.has(pos) ? pos : canonDe(pos), z = this.geo.get(p); if (!z) return null; const [x, y] = p === this.raiz ? this.pt(z.r1 * .45, 90) : this.pt((z.r0 + z.r1) / 2, (z.a0 + z.a1) / 2); return { x, y, w: (z.r1 - z.r0) / 2, minK: 1 }; },
   traz(pos, perto) {
     this.trazendo = false; const o = this.onde(pos), V = this.vista; if (!o) return;
     const { w, h } = V.tamanho(), l = areaLivre(w, h), cart = !this.cartao.hidden; if (cart) l.b = Math.min(l.b, h - this.cartao.offsetHeight - 14); else if (celular() && this.topo > 20) l.t = this.topo;
@@ -586,6 +589,7 @@ const leque = {
   },
   mostra(pos) { // garante que a pessoa está no desenho
     this.fechaCartao();
+    if (acimaDePonteiro(pos)) pos = canonDe(pos);
     if (this.dentro(pos) && this.rel(pos) <= this.G) return false;
     this.trazendo = true;
     if (celular()) { this.quer = Math.max(3, this.quer || 5); this.raiz = ger(pos) <= this.quer ? 1 : pos >> 3; estado.geracoes = this.mostradas = this.quer; }
@@ -604,6 +608,6 @@ const leque = {
   },
   legenda() {
     const li = ['provado', 'certo', 'provavel', 'familia', ...(estado.pistas ? ['pista'] : []), 'falta'].map(n => `<li>${this.amostraL(n)}${NIVEIS[n].rot}</li>`).join('');
-    return `<ul class="niv-l">${li}<li class="segue-li">${this.amostraL('segue')}A família continua</li></ul><ul class="tint tint-l">${(ger(this.raiz) < 3 ? RAMOS_SIM.filter(r => this.dentro(r)) : [ramo(this.raiz)]).map(r => `<li class="t${r}"><i></i>${esc(RAMOS[r].nome)}</li>`).join('')}</ul>${legendaBand()}`;
+    return `<ul class="niv-l">${li}<li class="segue-li">${this.amostraL('segue')}A família continua</li>${temAlgumImplexo() ? '<li>' + impAmostra() + 'Mesma pessoa em mais de um ramo</li>' : ''}</ul><ul class="tint tint-l">${(ger(this.raiz) < 3 ? RAMOS_SIM.filter(r => this.dentro(r)) : [ramo(this.raiz)]).map(r => `<li class="t${r}"><i></i>${esc(RAMOS[r].nome)}</li>`).join('')}</ul>${legendaBand()}`;
   }
 };
