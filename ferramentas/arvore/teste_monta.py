@@ -653,6 +653,26 @@ class ImplexoAuto(Base):
         self.assertTrue(any('mesma linha direta' in a for a in avisos))
         self.assertTrue(any('não pode incluir pessoa viva' in a for a in avisos))
 
+    def test_casal_de_nome_igual_sem_data_nao_e_juntado(self):
+        def casais(anos_ele, anos_ela):
+            self.grava(pessoas={'pessoas': [
+                {'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True},
+                {'pos': 2, 'nome': 'Renato Sabiá', 'anos': '1920 a 1990', 'nivel': 'certo'},
+                {'pos': 3, 'nome': 'Helena Jatobá', 'anos': '1924 a 1998', 'nivel': 'certo'},
+                {'pos': 4, 'nome': 'Otávio Sabiá', 'anos': '1890 a 1960', 'nivel': 'provado'},
+                {'pos': 6, 'nome': 'Gaspar Jatobá', 'anos': '1892 a 1958', 'nivel': 'provado'},
+                *({'pos': q, 'nome': n, 'anos': a, 'nivel': 'familia'} for q, n, a in (
+                    (8, 'José Curió', anos_ele), (9, 'Maria Peroba', anos_ela), (12, 'José Curió', anos_ele), (13, 'Maria Peroba', anos_ela))),
+            ]})
+            _, d, avisos, _ = self.monta()
+            return {p['pos']: p.get('mesmo_que') for p in d['pessoas']}, avisos
+        m, avisos = casais('falecido', 'falecida')
+        self.assertEqual([m[q] for q in (8, 9, 12, 13)], [None] * 4)
+        self.assertFalse(any('juntei como a mesma pessoa' in a for a in avisos))
+        m, avisos = casais('1860 a 1930', '1864 a 1935')
+        self.assertEqual((m[12], m[13]), (8, 9))
+        self.assertTrue(any('12 e 8' in a and 'pessoas_distintas' in a for a in avisos))
+
     def test_id_igual_sem_mesmo_que_protege_vivo_em_todas_as_posicoes(self):
         self.grava(pessoas={'pessoas': [
             {'pos': 1, 'nome': 'Clara Sabiá', 'vivo': True},

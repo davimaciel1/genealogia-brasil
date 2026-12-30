@@ -224,6 +224,7 @@ def auto_implexo(todas_validas, bf, e_fora, docs, hoje, avisos, ponteiros_manuai
                 une(a['pos'], b['pos'])
 
     mortos_heur = [p for p in candidatos if p['pos'] not in vivos_heur]
+    sozinhas = set()  # quem foi juntado pelo nome, para avisar no fim
     mudou = True
     while mudou:
         mudou = False
@@ -255,9 +256,14 @@ def auto_implexo(todas_validas, bf, e_fora, docs, hoje, avisos, ponteiros_manuai
                         nome_norm(fa) == nome_norm(fb) and len(nome_norm(fa).split()) >= 2 and compativeis_tempo(fa, fb, janela=15))))
                     mae_ok = bool(ma and mb and ma['pos'] not in vivos_heur and mb['pos'] not in vivos_heur and (raiz(ma['pos']) == raiz(mb['pos']) or (
                         nome_norm(ma) == nome_norm(mb) and len(nome_norm(ma).split()) >= 2 and compativeis_tempo(ma, mb, janela=15))))
-                    pais_iguais = (pai_ok and mae_ok) or ((pai_ok or mae_ok) and bool(anos_ancora(a) and anos_ancora(b)))
+                    # nome igual sozinho não basta: sem data dos dois lados, só junta se o parente ao lado já for a mesma pessoa
+                    com_data = bool(anos_ancora(a) and anos_ancora(b))
+                    if not com_data:
+                        conj_igual = conj_igual and raiz(ca['pos']) == raiz(cb['pos'])
+                    pais_iguais = (pai_ok or mae_ok) and (com_data or (pai_ok and mae_ok and raiz(fa['pos']) == raiz(fb['pos']) and raiz(ma['pos']) == raiz(mb['pos'])))
                     if (filho_igual or conj_igual or pais_iguais) and une(pa, pb):
                         mudou = True
+                        sozinhas.update((pa, pb))
 
     memo_acima = {}
 
@@ -275,7 +281,7 @@ def auto_implexo(todas_validas, bf, e_fora, docs, hoje, avisos, ponteiros_manuai
             c >>= 1
         return f
 
-    canon_de = {}
+    canon_de, juntadas = {}, []
     for rg, occs in sorted(membros.items(), key=lambda kv: min(kv[1])):
         if len(occs) == 1:
             only = next(iter(occs))
@@ -310,6 +316,11 @@ def auto_implexo(todas_validas, bf, e_fora, docs, hoje, avisos, ponteiros_manuai
                 por_pos[q].pop('mesmo_que', None)
             else:
                 por_pos[q]['mesmo_que'] = canon
+                if q in sozinhas or canon in sozinhas:
+                    juntadas.append(f'{q} e {canon}')
+    if juntadas:
+        avisos.append('juntei como a mesma pessoa, pelo nome, pela época e pela família: ' + ', '.join(juntadas)
+                      + '. Confira. Se forem duas pessoas, ponha o par em "pessoas_distintas", no familia.json')
 
 
 def dobra(s):
