@@ -3,20 +3,24 @@
 const CX = 100, CY = 88, CF = 38, VAO = 22, ENTRE = 34, SOBE = 86, BARRA = 32, DEGRAU = 11;
 
 const arvore = {
-  svg: $('#svgArvore'), geo: new Map(), C: new Map(), aperto: new Set(), entrou: false,
+  svg: $('#svgArvore'), geo: new Map(), C: new Map(), aperto: new Set(), entrou: false, voltaInfo: null,
 
   monta() {
     const s = this.svg;
     s.append(defsPadroes('a'));
     this.g = S('g', { class: 'mundo' });
-    for (const k of ['pauta', 'marca', 'finos', 'fios', 'irmaos', 'cartoes', 'setas']) this.g.append(this[k] = S('g', { class: k }));
+    for (const k of ['pauta', 'marca', 'finos', 'fios', 'irmaos', 'cartoes', 'setas', 'pontes']) this.g.append(this[k] = S('g', { class: k }));
     s.append(this.g);
     this.vista = new Vista(s, (x, y, k) => this.g.setAttribute('transform', `translate(${n2(x)} ${n2(y)}) scale(${k.toFixed(4)})`), { min: .1, max: 5, aoMudar: () => this.mapaVista() });
+    this.bVolta = document.createElement('button'); this.bVolta.type = 'button'; this.bVolta.id = 'arvoreVolta'; this.bVolta.className = 'bt arv-volta'; this.bVolta.hidden = true;
+    $('#quadro').append(this.bVolta);
+    this.bVolta.addEventListener('click', () => this.voltaPortal());
     ligaPalco(this); this.ligaMapa();
   },
 
   temPais(pos) { return [2 * pos, 2 * pos + 1].some(q => this.C.get(q)?.tipo === 'pessoa'); },
-  aberto(pos) { return !estado.fechados.has(pos); },
+  aberto(pos) { return !estado.fechados.has(pos) && !podaImplexo(pos); },
+  portalAcima(pos) { for (let q = pos >> 1; q > 1; q >>= 1) if (podaImplexo(q)) return q; return 0; },
 
   /* Cada casal fica em cima do meio dos filhos, e os ramos vizinhos não se tocam.
      As medidas contam a partir do meio do casal. `cont` guarda até onde vai cada linha de cartões e cada faixa de fios, de baixo para cima. */
@@ -72,8 +76,8 @@ const arvore = {
   meio(n, P) { const f = this.fam.get(n), a = P.get(f.e), b = P.get(f.d); return { x: (a.x + f.we / 2 + b.x - f.wd / 2) / 2, y: a.y - CY / 2 }; },
 
   cartao(pos, z) {
-    const c = this.C.get(pos), w = z.w, tr = ramo(pos);
-    const e = S('g', { class: 'cel', 'data-pos': pos });
+    const c = this.C.get(pos), w = z.w, tr = ramo(pos), rep = c.tipo === 'pessoa' && temImplexo(pos);
+    const e = S('g', { class: 'cel' + (rep ? ' repetido' : ''), 'data-pos': pos });
     const caixa = S('rect', { x: -w / 2 + .75, y: -CY + .75, width: w - 1.5, height: CY - 1.5, rx: 3, class: `casa t${tr} n-${c.tipo === 'pessoa' ? c.nivel : c.tipo}` });
     if (c.nivel === 'pista') caixa.style.fill = `url(#ah${tr})`;
     e.append(caixa);
@@ -88,6 +92,7 @@ const arvore = {
     an.forEach((x, i) => t.append(S('text', { x: 0, y: n2(-CY / 2 + H / 2 - fa * .2 - (an.length - 1 - i) * fa * 1.15), 'font-size': n2(fa), 'text-anchor': 'middle', class: 'an' }, x)));
     e.append(t);
     const pais = paisDe(pos); if (pais) e.append(S('g', { transform: `translate(${-w / 2 + 6} ${-CY - 6})` }, bandeira(pais))); // montada na borda de cima, longe do nome
+    if (rep) e.append(implexoSvg(w / 2 - 4.5, -CY + 4.5, .92));
     return e;
   },
 
@@ -105,7 +110,7 @@ const arvore = {
     if (calmo()) jeito = null;
     const novo = this.calcula(), velho = this.geo; this.geo = novo;
     const tinhaFoco = document.activeElement?.closest?.('#svgArvore [data-pos]')?.dataset.pos;
-    for (const k of ['finos', 'fios', 'irmaos', 'cartoes', 'setas', 'marca']) this[k].replaceChildren();
+    for (const k of ['finos', 'fios', 'irmaos', 'cartoes', 'setas', 'marca', 'pontes']) this[k].replaceChildren();
     const fios = [], cart = [];
     for (const [pos, z] of [...novo].sort((a, b) => a[0] - b[0])) {
       const c = this.C.get(pos), tr = ramo(pos);
@@ -127,10 +132,22 @@ const arvore = {
       let s = null, m = null;
       if (c.tipo === 'pessoa') {
         m = desenhaIrm(pos, z); if (m) this.irmaos.append(m);
-        if (this.temPais(pos)) {
-          const ab = this.aberto(pos), escond = ab ? 0 : [...this.C.values()].filter(q => q.tipo === 'pessoa' && q.pos > pos && (q.pos >> (ger(q.pos) - ger(pos))) === pos).length;
+        if (podaImplexo(pos)) {
+          const ref = canonDe(pos), base = this.temPais(ref) ? ref : pos;
+          const escond = new Set([...this.C.values()].filter(q => q.tipo === 'pessoa' && q.pos > base && (q.pos >> (ger(q.pos) - ger(base))) === base).map(q => canonDe(q.pos))).size;
+          const zRef = novo.get(ref), esq = zRef ? zRef.x < z.x : ref < pos, txt = ramo(ref) === tr ? 'mesmo ramo' : 'outro ramo';
+          const pw = Math.round(largura(txt, true) * 10.5 + 28), ax = -pw / 2 + 11;
+          const setaD = esq ? `M${n2(ax + 3)} ${-CY - 9.5}L${n2(ax - 3)} ${-CY - 15.5}M${n2(ax - 3)} ${-CY - 15.5}h5.2M${n2(ax - 3)} ${-CY - 15.5}v5.2`
+            : `M${n2(ax - 3)} ${-CY - 9.5}L${n2(ax + 3)} ${-CY - 15.5}M${n2(ax + 3)} ${-CY - 15.5}h-5.2M${n2(ax + 3)} ${-CY - 15.5}v5.2`;
+          s = S('g', { class: `portal t${ramo(ref)}`, 'data-portal': pos, 'data-ref': ref, 'data-escond': escond, 'data-rot': pos });
+          s.append(S('rect', { class: 'alvo', x: -pw / 2 - 4, y: -CY - 27, width: pw + 8, height: 28, rx: 12 }),
+            S('rect', { class: 'bola', x: -pw / 2, y: -CY - 22.5, width: pw, height: 19, rx: 9.5 }),
+            S('path', { class: 'v', d: setaD }),
+            S('text', { x: 5.5, y: -CY - 9.4, 'text-anchor': 'middle', 'font-size': 10.5 }, txt));
+        } else if (this.temPais(pos)) {
+          const ab = this.aberto(pos), escond = ab ? 0 : new Set([...this.C.values()].filter(q => q.tipo === 'pessoa' && q.pos > pos && (q.pos >> (ger(q.pos) - ger(pos))) === pos).map(q => canonDe(q.pos))).size;
           s = S('g', { class: 'seta t' + tr + (ab ? '' : ' fechada'), 'data-seta': pos, 'data-rot': pos });
-          s.append(S('title', {}, `${ab ? 'Fechar' : 'Abrir'} os antepassados de ${nome(pos)}`), S('circle', { class: 'alvo', cx: 0, cy: -CY - 12, r: 18 }));
+          s.append(S('title', {}, `${ab ? (temMesmoQue(pos) ? 'Recolher cópia repetida de' : 'Fechar os antepassados de') : 'Abrir os antepassados de'} ${nome(pos)}`), S('circle', { class: 'alvo', cx: 0, cy: -CY - 12, r: 18 }));
           if (ab) s.append(S('circle', { class: 'bola', cx: 0, cy: -CY - 12, r: 9.5 }), S('path', { class: 'v', d: `M-4 ${-CY - 14}l4 4 4-4` }));
           else s.append(S('rect', { class: 'bola', x: -26, y: -CY - 23, width: 52, height: 20, rx: 10 }), S('path', { class: 'v', d: `M-18 ${-CY - 11}l4-4 4 4` }), S('text', { x: 7, y: -CY - 8.5, 'text-anchor': 'middle', 'font-size': 12 }, '+' + escond));
         } else if (c.nivel !== 'pista' && [2 * pos, 2 * pos + 1].some(q => this.C.get(q)?.tipo === 'falta')) {
@@ -160,13 +177,13 @@ const arvore = {
     }
     if (jeito === 'muda') {
       const t0 = performance.now(), dur = 380;
-      this.marca.style.opacity = 0;
+      this.marca.style.opacity = 0; this.pontes.style.opacity = 0;
       const q = t => {
         const p = Math.max(0, Math.min(1, (t - t0) / dur)), e = 1 - Math.pow(1 - p, 3), P = new Map();
         for (const c of cart) { P.set(c.pos, { x: c.de.x + (c.z.x - c.de.x) * e, y: c.de.y + (c.z.y - c.de.y) * e }); if (c.de.some) { c.e.style.opacity = p < 1 ? e : ''; if (c.s) c.s.style.opacity = p < 1 ? e : ''; if (c.m) c.m.style.opacity = p < 1 ? e : ''; } }
         poe(P);
         if (de && pa) { V.x = v0.x + (alvoX - v0.x) * e; V.aplica(V.x, V.y, V.k); this.mapaVista(); }
-        if (p < 1) this.raf = requestAnimationFrame(q); else { this.marca.style.opacity = ''; }
+        if (p < 1) this.raf = requestAnimationFrame(q); else { this.marca.style.opacity = ''; this.pontes.style.opacity = ''; }
       };
       this.raf = requestAnimationFrame(q);
     }
@@ -198,27 +215,86 @@ const arvore = {
   },
 
   alterna(pos) {
+    if (temMesmoQue(pos) && estado.implexoAbertos.has(pos)) {
+      estado.implexoAbertos.delete(pos); estado.fechados.delete(pos);
+      this.desenha('muda', pos); avisa(`Cópia repetida de ${nome(pos)} recolhida`); return;
+    }
     if (!this.temPais(pos)) return;
     if (estado.fechados.has(pos)) estado.fechados.delete(pos); else estado.fechados.add(pos);
     this.desenha('muda', pos); avisa(estado.fechados.has(pos) ? `Ramo de ${nome(pos)} fechado` : `Ramo de ${nome(pos)} aberto`);
   },
+  alternaImplexo(pos) {
+    const alvo = podaImplexo(pos) && temPaisProprios(pos) ? pos : this.portalAcima(pos) || (temMesmoQue(pos) && temPaisProprios(pos) ? pos : 0);
+    if (!alvo) return;
+    if (estado.implexoAbertos.has(alvo)) estado.implexoAbertos.delete(alvo); else { estado.implexoAbertos.add(alvo); estado.fechados.delete(alvo); }
+    this.desenha('muda', alvo);
+    avisa(estado.implexoAbertos.has(alvo) ? `Ramo repetido de ${nome(alvo)} aberto aqui também` : `Cópia repetida de ${nome(alvo)} recolhida`);
+  },
+  atualizaVolta() {
+    if (!this.bVolta) return;
+    const v = this.voltaInfo;
+    if (v && (!estado.pistas && (ePista(v.de) || ePista(v.para)))) this.voltaInfo = null;
+    const vis = !!(this.voltaInfo && estado.aba === 'arvore' && estado.modo === 'arvore');
+    this.bVolta.hidden = !vis;
+    if (vis) this.bVolta.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4 2.5 10 8 16M3 10h14.5"/></svg><span>Voltar ao ramo de ${T(primeiro(this.voltaInfo.de > 1 ? this.voltaInfo.de >> 1 : this.voltaInfo.de))}</span>`;
+    else this.bVolta.replaceChildren();
+  },
+  sai() { this.voltaInfo = null; this.atualizaVolta(); },
+  refaz() { this.atualizaVolta(); },
+  pulsa(pos) {
+    const el = $(`.cel[data-pos="${pos}"]`, this.svg); if (!el) return;
+    el.classList.remove('pulsa'); void el.getBoundingClientRect(); el.classList.add('pulsa');
+    setTimeout(() => el.classList.remove('pulsa'), 1200);
+  },
+  irPortal(pos) {
+    const ref = canonDe(pos); if (!ref || ref === pos) return;
+    this.voltaInfo = { de: pos, para: ref }; this.atualizaVolta();
+    if (this.mostra(ref)) this.desenha('muda');
+    if (!painel.hidden) abrePessoa(ref, { perto: true });
+    else { acende(this, ref); traz(this, ref, true); setTimeout(() => this.pulsa(ref), 80); }
+    avisa(`Mostrando ${nome(ref)} no ramo aberto.`);
+  },
+  voltaPortal() {
+    const v = this.voltaInfo; this.voltaInfo = null; this.atualizaVolta(); if (!v) return;
+    if (this.mostra(v.de)) this.desenha('muda');
+    if (!painel.hidden) abrePessoa(v.de, { perto: true });
+    else { acende(this, v.de); traz(this, v.de, true); setTimeout(() => this.pulsa(v.de), 80); }
+  },
   tudo(abrir) {
-    estado.fechados.clear();
+    estado.fechados.clear(); estado.implexoAbertos.clear();
     if (!abrir) for (const c of this.C.values()) if (c.pos > 1 && c.tipo === 'pessoa' && this.temPais(c.pos)) estado.fechados.add(c.pos);
     this.desenha('muda'); this.cabe();
   },
-  mostra(pos) { let m = false; for (const q of caminho(pos).slice(1).concat(1)) if (estado.fechados.delete(q)) m = true; return m; },
+  mostra(pos) {
+    let m = false;
+    for (const q of caminho(pos).slice(1).concat(1)) if (estado.fechados.delete(q)) m = true;
+    if (this.portalAcima(pos)) for (const q of caminho(canonDe(pos)).slice(1).concat(1)) if (estado.fechados.delete(q)) m = true;
+    return m;
+  },
   marcaCaminho(pos) {
-    this.marca.replaceChildren(); if (!pos || !this.geo.has(pos)) return;
-    const c = [...caminho(pos), 1].filter(q => this.geo.has(q));
+    this.marca.replaceChildren(); this.pontes.replaceChildren();
+    if (!pos) return;
+    const base = this.geo.has(pos) ? pos : this.geo.has(canonDe(pos)) ? canonDe(pos) : 0;
+    if (!base) return;
+    const c = [...caminho(base), 1].filter(q => this.geo.has(q));
     for (const q of c) if (q > 1) this.marca.append(S('path', { class: 'mf', d: this.fio(q, this.geo) }));
-    for (const q of c) { const z = this.geo.get(q); this.marca.append(S('rect', { class: 'mc' + (q === pos ? ' alvo' : ''), x: n2(z.x - z.w / 2 - 3.5), y: z.y - CY - 3.5, width: z.w + 7, height: CY + 7, rx: 6 })); }
-    const q = estado.irm && pos === estado.sel && achaLugar(estado.irm, this.geo.get(pos).w);
+    for (const q of c) { const z = this.geo.get(q); this.marca.append(S('rect', { class: 'mc' + (q === base ? ' alvo' : ''), x: n2(z.x - z.w / 2 - 3.5), y: z.y - CY - 3.5, width: z.w + 7, height: CY + 7, rx: 6 })); }
+    const yTopo = p => { const zp = this.geo.get(p); return zp ? zp.y - CY - (this.temPais(p) || podaImplexo(p) ? 24 : 5) : null; };
+    const zb = this.geo.get(base), y1 = zb ? yTopo(base) : null;
+    for (const ou of ocorrenciasVis(pos).filter(q => q !== base && this.geo.has(q))) {
+      const zo = this.geo.get(ou), y2 = yTopo(ou); if (!zo) continue;
+      this.marca.append(S('rect', { class: 'mc-par', x: n2(zo.x - zo.w / 2 - 3.5), y: zo.y - CY - 3.5, width: zo.w + 7, height: CY + 7, rx: 6 }));
+      if (zb && y1 != null && y2 != null && lado(base) === lado(ou) && Math.abs(zb.x - zo.x) <= 1800) {
+        const h = Math.min(115, Math.max(44, Math.abs(zo.x - zb.x) * .16)), ym = Math.min(y1, y2) - h;
+        this.pontes.append(S('path', { class: 'implexo-arco', d: `M${n2(zb.x)} ${n2(y1)}C${n2(zb.x)} ${n2(ym)} ${n2(zo.x)} ${n2(ym)} ${n2(zo.x)} ${n2(y2)}` }));
+      }
+    }
+    const q = estado.irm && pos === estado.sel && this.geo.has(pos) && achaLugar(estado.irm, this.geo.get(pos).w);
     if (q) { const z = this.geo.get(pos); this.marca.append(S('rect', { class: 'mc alvo', x: n2(z.x + q.cx - (q.w || IL) / 2 - 3.5), y: z.y + q.y - 3.5, width: (q.w || IL) + 7, height: q.h + 7, rx: 6 })); }
   },
   onde(pos) {
     if (typeof pos === 'string') { const p = +pos.split(':')[0], z = this.geo.get(p), q = z && achaLugar(pos, z.w); return q ? { x: z.x + q.cx, y: z.y + q.y + q.h / 2, w: q.w || IL, minK: 1 } : this.onde(p); }
-    const z = this.geo.get(pos); return z && { x: z.x, y: z.y - CY / 2, w: z.w, minK: .9 }; },
+    const z = this.geo.get(pos) || this.geo.get(canonDe(pos)); return z && { x: z.x, y: z.y - CY / 2, w: z.w, minK: .9 }; },
   vizinho(pos, d) { const l = [...this.geo].filter(([p]) => this.C.get(p).tipo === 'pessoa' && ger(p) === ger(pos)).sort((a, b) => a[1].x - b[1].x).map(a => a[0]); return l[l.indexOf(pos) + d]; },
 
   /* Mapinha */

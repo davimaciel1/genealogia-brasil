@@ -7,7 +7,7 @@ const avisa = (() => { const e = document.createElement('div'); e.className = 's
 
 function legenda() {
   if (atual().legenda) { $('#legendaCorpo').innerHTML = atual().legenda(); return; }
-  $('#legendaCorpo').innerHTML = `<ul>${['provado', 'certo', 'provavel', 'familia', 'pista', 'falta'].map(n => `<li>${amostra(n)}${NIVEIS[n].rot}</li>`).join('')}<li class="irmL"><svg class="amostra t0" viewBox="0 0 30 18" aria-hidden="true"><path class="casalL" d="M11 5.5h8M15 5.5V17"/><rect x="1.5" y="1.5" width="10" height="8" rx="1.5" class="casa n-provado"/><rect x="18.5" y="1.5" width="10" height="8" rx="1.5" class="casa n-provado"/></svg>Casal, com a linha dos filhos</li><li class="irmL"><svg class="amostra t0" viewBox="0 0 30 18" aria-hidden="true"><g class="irm"><rect x="4" y="3" width="22" height="12" rx="2"/></g></svg>Irmãos e outros casamentos</li></ul><ul class="tint">${RAMOS_SIM.map(r => `<li class="t${r}"><i></i>${esc(RAMOS[r].nome)}</li>`).join('')}</ul>${estado.modo === 'arvore' ? legendaBand() : ''}`;
+  $('#legendaCorpo').innerHTML = `<ul>${['provado', 'certo', 'provavel', 'familia', 'pista', 'falta'].map(n => `<li>${amostra(n)}${NIVEIS[n].rot}</li>`).join('')}<li class="irmL"><svg class="amostra t0" viewBox="0 0 30 18" aria-hidden="true"><path class="casalL" d="M11 5.5h8M15 5.5V17"/><rect x="1.5" y="1.5" width="10" height="8" rx="1.5" class="casa n-provado"/><rect x="18.5" y="1.5" width="10" height="8" rx="1.5" class="casa n-provado"/></svg>Casal, com a linha dos filhos</li><li class="irmL"><svg class="amostra t0" viewBox="0 0 30 18" aria-hidden="true"><g class="irm"><rect x="4" y="3" width="22" height="12" rx="2"/></g></svg>Irmãos e outros casamentos</li>${temAlgumImplexo() ? '<li>' + impAmostra() + 'Mesma pessoa em mais de um ramo</li>' : ''}</ul><ul class="tint">${RAMOS_SIM.map(r => `<li class="t${r}"><i></i>${esc(RAMOS[r].nome)}</li>`).join('')}</ul>${estado.modo === 'arvore' ? legendaBand() : ''}`;
 }
 function botoes() {
   $$('[data-modo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.modo === estado.modo));
@@ -30,24 +30,27 @@ function modo(m) { if (m === estado.modo) return; atual().sai?.(); estado.modo =
 function aba(a) {
   if (a === estado.aba && a === 'arvore') return;
   if (a !== 'arvore' && estado.aba === 'arvore') { /* a pessoa escolhida continua aberta */ }
-  estado.aba = a; escondeDica(); document.body.dataset.aba = a;
+  estado.aba = a; escondeDica(); document.body.dataset.aba = a; arvore.atualizaVolta?.();
   $$('#abas button').forEach(b => b.dataset.aba === a ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $$('main > section').forEach(s => { s.hidden = s.id !== 'aba-' + a; });
   $('#zoom').hidden = a !== 'arvore';
   if (a === 'arvore') entra(); else { if (!painel.hidden) fechaPainel(); if (!feitas.has(a)) { PAGINAS[a](); feitas.add(a); } }
   $(`#abas [data-aba="${a}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+function podaImplexosInvalidos() {
+  for (const q of [...estado.implexoAbertos]) if (!temMesmoQue(q) || !temPaisProprios(q) || (!estado.pistas && ePista(q))) estado.implexoAbertos.delete(q);
+}
 /* O que está fora da vista também perde os nomes. Cada parte se refaz inteira quando é aberta de novo. */
 function limpaOcultos() {
   $$('.pagina[hidden]').forEach(s => s.replaceChildren()); escondeDica(); dica.replaceChildren(); if (!busca.open) { bLis.replaceChildren(); bTxt.value = ''; }
   const vistas = Object.entries(JEITOS).filter(([k]) => k !== estado.modo || estado.aba !== 'arvore').map(([, v]) => palcoDe(v));
-  for (const x of [...vistas, ...$$('#quadro > .lq-fora').filter(e => e.hidden || vistas.includes(leque.svg))]) {
+  for (const x of [...vistas, ...$$('#quadro > .lq-fora, #arvoreVolta').filter(e => e.hidden || vistas.includes(leque.svg) || vistas.includes(arvore.svg))]) {
     const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT); while (w.nextNode()) w.currentNode.data = escondeVivos(w.currentNode.data);
     [x, ...$$('[aria-label],[title]', x)].forEach(e => ['aria-label', 'title'].forEach(a => e.hasAttribute(a) && e.setAttribute(a, escondeVivos(e.getAttribute(a)))));
   }
 }
 function refaz() { // quando muda o que se pode mostrar
-  memo.clear(); memoQ.clear(); feitas.clear(); botoes(); legenda();
+  podaImplexosInvalidos(); memo.clear(); memoQ.clear(); feitas.clear(); botoes(); legenda();
   for (const v of Object.values(JEITOS)) v.refaz?.();
   if (estado.aba === 'arvore') atual().desenha(); else { const s = $('#aba-' + estado.aba), y = s.scrollTop; PAGINAS[estado.aba](); feitas.add(estado.aba); s.scrollTop = y; }
   if (estado.esconder) limpaOcultos();
@@ -64,7 +67,7 @@ $('#gTodas').addEventListener('click', () => mudaG(MAXG));
 $('#aAbrir').addEventListener('click', () => arvore.tudo(true));
 $('#aFechar').addEventListener('click', () => arvore.tudo(false));
 $('#bPistas').addEventListener('click', () => {
-  estado.pistas = !estado.pistas; botoes(); if (!estado.pistas && ePista(estado.sel)) fechaPainel();
+  estado.pistas = !estado.pistas; podaImplexosInvalidos(); arvore.atualizaVolta?.(); botoes(); legenda(); if (!estado.pistas && ePista(estado.sel)) fechaPainel();
   const v = atual(), t = v.vista.tocado; v.desenha('muda', t && v === arvore ? (estado.sel || 1) : null); if (!t) { v.cabe(); if (estado.sel) setTimeout(() => traz(v, estado.sel, false), 480); }
 });
 $('#bIrmaos').addEventListener('click', () => {
@@ -98,8 +101,9 @@ function vaiLugar(slugs) { if (visor.open) visor.close(); if (estado.aba !== 'ar
 
 /* Cliques que valem na página inteira */
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-abre],[data-irm],[data-doc],[data-lugar],[data-fecha],[data-fr],[data-dec],[data-imprimir]'); if (!b) return;
+  const b = e.target.closest('[data-abre],[data-irm],[data-doc],[data-lugar],[data-fecha],[data-fr],[data-dec],[data-imprimir],[data-expande-implexo]'); if (!b) return;
   if (b.matches('a')) e.preventDefault();
+  if (b.dataset.expandeImplexo) { arvore.alternaImplexo(+b.dataset.expandeImplexo); if (!painel.hidden && estado.sel) { const y = $('.rolo', painel).scrollTop; $('.rolo', painel).innerHTML = htmlPessoa(estado.sel); $('.rolo', painel).scrollTop = y; } return; }
   if (b.dataset.imprimir !== undefined) { window.print(); return; }
   if (b.dataset.abre) { if (visor.open) visor.close(); if (estado.aba !== 'arvore' && !b.closest('#painel')) aba('arvore'); else if (estado.aba !== 'arvore') aba('arvore'); abrePessoa(+b.dataset.abre, { perto: true }); }
   else if (b.dataset.irm) { if (visor.open) visor.close(); if (estado.aba !== 'arvore') aba('arvore'); abreIrmao(b.dataset.irm); }
@@ -124,12 +128,14 @@ function abreBusca() { if (visor.open) visor.close(); escondeDica(); busca.showM
 function achaTudo() {
   const q = chato(bTxt.value.trim()), pal = q.split(/\s+/).filter(Boolean);
   const nota = nomes => { let m = 0; for (const n of nomes) { const c = chato(n); if (!pal.every(p => c.includes(p))) continue; m = Math.max(m, (c.startsWith(q) ? 4 : 1) + pal.filter(p => new RegExp('(^|\\s)' + p.replace(/[^a-z0-9]/g, '.')).test(c)).length); } return m; };
-  const gente = [...PES.keys()].map(pos => ({ pos, n: pal.length ? nota([nome(pos), ...outrosNomes(pos)]) : 1 })).filter(x => x.n).sort((a, b) => b.n - a.n || a.pos - b.pos);
+  const todosOutros = pos => [...new Set(ocorrenciasVis(pos).flatMap(outrosNomes))];
+  const unicas = [...PES.keys()].filter(pos => !temMesmoQue(pos) && !acimaDePonteiro(pos) && (estado.pistas || !ePista(pos)));
+  const gente = unicas.map(pos => ({ pos, n: pal.length ? nota([nome(pos), ...todosOutros(pos)]) : 1 })).filter(x => x.n).sort((a, b) => b.n - a.n || a.pos - b.pos);
   const docs = pal.length ? ordemDocs().filter(d => nota([troca(d.titulo)])).slice(0, 12) : [];
   const op = (at, html) => `<div role="option" class="op" ${at}>${html}</div>`;
   const hists = pal.length ? HIST.filter(h => nota([h.titulo, h.resumo])) : [];
-  const irms = !pal.length ? [] : [...PES.keys()].flatMap(irmaosDe).flatMap(x => [{ n: nomeIrm(x), s: [maiuscula(relIrm(x)) + ' de ' + nome(x.pos), anosIrm(x)], k: `${x.pos}:${x.i}` }, ...(x.filhos || []).map(f => ({ n: nomeIrm(f), s: [`${f.sexo === 'F' ? 'Filha' : 'Filho'} de ${nomeIrm(x)}`, anosIrm(f)], k: `${x.pos}:${x.i}` }))]).concat([...PES.keys()].flatMap(paresDe).flatMap(x => [{ n: nomeIrm(x), s: ['Teve filhos com ' + nome(x.pos), anosIrm(x)], k: `${x.pos}:${x.i}` }, ...(x.irmaos || []).map(y => ({ n: nomeIrm(y), s: [maiuscula(y.rel || 'irmão') + ' de ' + nomeIrm(x)], k: `${x.pos}:${x.i}` }))])).filter(x => nota([x.n]));
-  bLis.innerHTML = (gente.length ? gente.map(({ pos }) => { const p = PES.get(pos), ou = pal.length ? outrosNomes(pos).find(o => nota([o]) && !nota([nome(pos)])) : ''; return op(`data-pos="${pos}"`, `${pos > 1 && !OCULTOS.has(pos) ? amostra(nivel(pos), ramo(pos)) : '<i class="ponto"></i>'}<span>${T(nome(pos))}<small>${T([pos > 1 ? maiuscula(grau(pos)) : '', anos(p), ou ? 'também ' + ou : ''].filter(Boolean).join(', '))}</small></span>`); }).join('') : pal.length && !docs.length && !hists.length && !irms.length ? '<p class="vazio">Ninguém com esse nome. Tente só o primeiro nome ou só o sobrenome.</p>' : '')
+  const irms = !pal.length ? [] : unicas.flatMap(irmaosDe).flatMap(x => [{ n: nomeIrm(x), s: [maiuscula(relIrm(x)) + ' de ' + nome(x.pos), anosIrm(x)], k: `${x.pos}:${x.i}` }, ...(x.filhos || []).map(f => ({ n: nomeIrm(f), s: [`${f.sexo === 'F' ? 'Filha' : 'Filho'} de ${nomeIrm(x)}`, anosIrm(f)], k: `${x.pos}:${x.i}` }))]).concat(unicas.flatMap(paresDe).flatMap(x => [{ n: nomeIrm(x), s: ['Teve filhos com ' + nome(x.pos), anosIrm(x)], k: `${x.pos}:${x.i}` }, ...(x.irmaos || []).map(y => ({ n: nomeIrm(y), s: [maiuscula(y.rel || 'irmão') + ' de ' + nomeIrm(x)], k: `${x.pos}:${x.i}` }))])).filter(x => nota([x.n]));
+  bLis.innerHTML = (gente.length ? gente.map(({ pos }) => { const p = PES.get(pos), nOcc = ocorrenciasVis(pos).length, ou = pal.length ? todosOutros(pos).find(o => nota([o]) && !nota([nome(pos)])) : ''; return op(`data-pos="${pos}"`, `${pos > 1 && !OCULTOS.has(pos) ? amostra(nivel(pos), ramo(pos)) : '<i class="ponto"></i>'}<span>${nOcc > 1 ? impHtml() : ''}${T(nome(pos))}<small>${T([pos > 1 ? maiuscula(grau(pos)) : '', anos(p), nOcc > 1 ? `aparece ${nOcc} vezes` : '', ou ? 'também ' + ou : ''].filter(Boolean).join(', '))}</small></span>`); }).join('') : pal.length && !docs.length && !hists.length && !irms.length ? '<p class="vazio">Ninguém com esse nome. Tente só o primeiro nome ou só o sobrenome.</p>' : '')
     + (irms.length ? '<p class="gr">Irmãos e outros parentes</p>' + irms.map(x => op(`data-irmao="${x.k}"`, `<i class="ponto"></i><span>${esc(x.n)}<small>${T(x.s.filter(Boolean).join(', '))}</small></span>`)).join('') : '')
     + (hists.length ? '<p class="gr">Histórias</p>' + hists.map(h => op(`data-hist="${esc(h.slug)}"`, `<b>${esc(h.anos.split(' ')[0])}</b><span>${T(h.titulo)}</span>`)).join('') : '')
     + (docs.length ? '<p class="gr">Documentos</p>' + docs.map(d => op(`data-slug="${esc(d.slug)}"`, `<b>${esc(d.ano ?? '')}</b><span>${T(d.titulo)}</span>`)).join('') : '');

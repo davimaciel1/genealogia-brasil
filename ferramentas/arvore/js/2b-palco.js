@@ -7,6 +7,13 @@ function ligaPalco(v) {
   const cela = e => e.target.closest && e.target.closest('[data-pos]');
   s.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch' || v.vista.arrastou) return;
+    const port = e.target.closest?.('[data-portal]');
+    if (port) {
+      const pPos = +port.dataset.portal;
+      if (v.sobre !== -pPos) { v.sobre = -pPos; acende(v, pPos); }
+      mostraDica(htmlDica({ portal: true, pos: pPos, ref: +port.dataset.ref, escond: +port.dataset.escond }), e.clientX, e.clientY);
+      return;
+    }
     const irm = e.target.closest?.('[data-irm]'), xi = irm && doIrm(irm.dataset.irm);
     if (xi) { v.apaga(); mostraDica(htmlDicaIrm(xi), e.clientX, e.clientY); v.dicaIrm = true; return; }
     if (v.dicaIrm) { v.dicaIrm = false; escondeDica(); }
@@ -18,6 +25,8 @@ function ligaPalco(v) {
   v.apaga = () => { if (!v.sobre) return; v.sobre = 0; escondeDica(); acende(v, 0); };
   s.addEventListener('pointerleave', () => { v.apaga(); if (v.dicaIrm) { v.dicaIrm = false; escondeDica(); } });
   s.addEventListener('click', e => {
+    const port = e.target.closest('[data-portal]');
+    if (port) { e.stopPropagation(); escondeDica(); v.irPortal?.(+port.dataset.portal); return; }
     const seta = e.target.closest('[data-seta]');
     if (seta) { v.alterna(+seta.dataset.seta); return; }
     const pil = e.target.closest('[data-pilula]'); if (pil) { alternaIrm(+pil.dataset.pilula); return; }
@@ -48,12 +57,16 @@ function focaCasa(v, pos) {
   $$('.cel[tabindex="0"]', v.svg).forEach(x => x.setAttribute('tabindex', -1));
   e.setAttribute('tabindex', 0); e.focus({ preventScroll: true }); traz(v, pos, false);
 }
-/* Acende o caminho até a pessoa da posição 1 e apaga o resto um pouco */
+/* Acende o caminho até a pessoa da posição 1 (e outras posições da mesma pessoa) e apaga o resto um pouco */
 function acende(v, pos) {
   if (v.acende) { v.acende(pos || estado.sel || 0); return; }
   v.svg.classList.toggle('foco', !!pos);
-  $$('.aceso', v.svg).forEach(e => e.classList.remove('aceso'));
-  if (pos) for (const q of [...caminho(pos), 1]) $$(`[data-pos="${q}"], [data-rot="${q}"], [data-fio="${q}"]${q > 1 ? `, [data-tronco="${q >> 1}"]` : ''}`, v.svg).forEach(e => e.classList.add('aceso'));
+  $$('.aceso,.mesma', v.svg).forEach(e => e.classList.remove('aceso', 'mesma'));
+  if (pos) {
+    const base = v.geo && !v.geo.has(pos) && v.geo.has(canonDe(pos)) ? canonDe(pos) : pos;
+    for (const q of [...caminho(base), 1]) $$(`[data-pos="${q}"], [data-rot="${q}"], [data-fio="${q}"]${q > 1 ? `, [data-tronco="${q >> 1}"]` : ''}`, v.svg).forEach(e => e.classList.add('aceso'));
+    for (const q of ocorrenciasVis(pos)) if (q !== base) $$(`[data-pos="${q}"], [data-rot="${q}"]`, v.svg).forEach(e => e.classList.add('aceso', 'mesma'));
+  }
   v.marcaCaminho(pos || estado.sel);
 }
 /* Leva a vista até a pessoa, se ela estiver fora do pedaço livre da tela */

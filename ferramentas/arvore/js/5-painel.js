@@ -43,19 +43,23 @@ const plural = k => k.replace(/^Filho(?=,|$)/, 'Filhos').replace(/^Filha(?=,|$)/
 /* Atalhos no alto da ficha: as mais compridas passam de dez telas */
 const atalhosP = html => { const l = [...html.matchAll(/<section class="bl[^"]*"><h3>([^<]+)<\/h3>/g)].map(m => m[1]).filter(t => !/^Caminho/.test(t)); return l.length > 2 ? `<nav class="irP" aria-label="Partes desta ficha">${l.map(t => `<button type="button" class="lk" data-secao="${t}">${t === 'Fatos por data' ? 'Fatos' : t}</button>`).join('')}</nav>` : ''; };
 function htmlImplexo(pos) {
-  const p = PES.get(pos), outros = outrosLugares(pos);
+  const p = PES.get(pos), outros = outrosLugares(pos).filter(q => estado.pistas || !ePista(q));
   if (!outros.length) return '';
+  const desc = q => [maiuscula(grau(q)), q > 1 ? `acima de ${T(primeiro(q >> 1))}` : ''].filter(Boolean).join(', ');
+  const alvo = estado.modo === 'arvore' ? (temMesmoQue(pos) && temPaisProprios(pos) ? pos : arvore.portalAcima(pos)) : 0;
+  const bt = alvo ? `<p><button type="button" class="bt bt-imp" data-expande-implexo="${alvo}">${estado.implexoAbertos.has(alvo) ? 'Recolher cópia repetida na árvore' : 'Mostrar antepassados repetidos aqui também'}</button></p>` : '';
   if (p.mesmo_que && PES.has(p.mesmo_que)) {
-    return bloco('Mesma pessoa em outro ramo', `<p>Esta pessoa aparece mais de uma vez na árvore. Os pais e a ficha completa ficam aqui:</p><p class="quem">${chipPessoa(p.mesmo_que, maiuscula(grau(p.mesmo_que)))}</p>`);
+    const c = canonDe(pos), extras = outros.filter(q => q !== c);
+    return bloco(`${impHtml()}Mesma pessoa em outro ramo`, `<p>Esta pessoa aparece mais de uma vez na árvore. Os pais e a ficha completa ficam abertos aqui:</p><p class="quem">${chipPessoa(c, desc(c))}${extras.map(q => chipPessoa(q, desc(q))).join('')}</p>${bt}`);
   }
-  return bloco('Mesma pessoa em outro ramo', `<p>Os ramos se cruzam aqui. Esta mesma pessoa também aparece como:</p><p class="quem">${outros.map(q => chipPessoa(q, maiuscula(grau(q)))).join('')}</p>`);
+  return bloco(`${impHtml()}Mesma pessoa em outro ramo`, `<p>Os ramos se cruzam aqui. Esta mesma pessoa também aparece como:</p><p class="quem">${outros.map(q => chipPessoa(q, desc(q))).join('')}</p>${bt}`);
 }
 
 function htmlPessoa(pos) {
   const p = PES.get(pos), vivo = OCULTOS.has(pos), n = nivel(pos), ps = passoDe(pos), tr = ramo(pos);
   const cab = `<header class="pcab t${tr}">
     ${p.titulo && !vivo ? `<p class="titulo">${T(p.titulo)}</p>` : ''}
-    <h2 tabindex="-1">${T(VIVOS.has(pos) && estado.esconder ? ESCONDIDO : p.nome)}</h2>
+    <h2 tabindex="-1">${temImplexo(pos) && !vivo ? impHtml() : ''}${T(VIVOS.has(pos) && estado.esconder ? ESCONDIDO : p.nome)}</h2>
     ${vivo ? `<p class="anosP">${eMulher(pos) ? 'Viva' : 'Vivo'}</p>` : p.anos ? `<p class="anosP">${T(maiuscula(p.anos))}</p>` : ''}
     <p class="par">${esc(parentesco(pos))}.</p></header>`;
   if (vivo) return cab + `<div class="corpo"><p class="nota">De quem está vivo a página só mostra o nome e a família.</p>${htmlImplexo(pos)}${htmlFamilia(pos)}</div>`;
