@@ -49,6 +49,7 @@
 #svgLeque.foco.fixo .rot:not(.aceso){opacity:.86}
 #svgLeque .halo{fill:var(--marca);stroke:var(--marca);stroke-width:5;stroke-linejoin:round;animation:aparece .14s both}
 #svgLeque .halo.alvo{stroke-width:8}
+#svgLeque .halo.par{fill:none;stroke:var(--margem);stroke-width:3.2;stroke-dasharray:6 4}
 #svgLeque .cel:focus-visible .casa{stroke:var(--capa);stroke-width:2.6}
 #svgLeque.abrindo .marca,#svgLeque.abrindo .broto-l{opacity:0}
 body.miolo-a-vista[data-modo=leque] #dica{display:none}
